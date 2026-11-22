@@ -130,8 +130,8 @@ app = BUNDLE(  # noqa: F821
         "CFBundleDisplayName": "Scanny Boy CLI",
         "CFBundleExecutable": "scanny-boy",
         "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": "0.3.4",
-        "CFBundleVersion": "0.3.4",
+        "CFBundleShortVersionString": "0.4.0",
+        "CFBundleVersion": "0.4.0",
         "NSHighResolutionCapable": True,
     },
 )
