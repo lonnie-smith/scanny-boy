@@ -396,12 +396,14 @@ def registered_rolls_under(
 ) -> list[tuple[str, str, str, int, str | None, str | None]]:
     """Every registered roll whose folder sits directly under `library`:
     `(folder_path, roll_id, roll_name, negative_count, film, format)`,
-    sorted by folder path. `film` is the roll's film-stock string and
-    `format` its `setup["format"]`; each is None when unset."""
+    in chronological order, oldest first: by the roll's capture date when it
+    has one, else the date it was created, then by creation time and folder
+    path. `film` is the roll's film-stock string and `format` its
+    `setup["format"]`; each is None when unset."""
     prefix = str(library.resolve())
     with _session() as session:
         rolls = session.scalars(select(RollRow)).all()
-        listing: list[tuple[str, str, str, int, str | None, str | None]] = []
+        listing: list[tuple[tuple[str, str, str], tuple]] = []
         for roll in rolls:
             if str(Path(roll.folder_path).parent) != prefix:
                 continue
@@ -411,18 +413,28 @@ def registered_rolls_under(
                 .where(NegativeRow.roll_id == roll.roll_id)
             )
             roll_format = (roll.setup or {}).get("format")
+            # A capture date is a bare `YYYY-MM-DD`; `created_at` is a full
+            # timestamp, so its date part puts both on the same footing.
+            sort_key = (
+                roll.roll_capture_date or roll.created_at[:10],
+                roll.created_at,
+                roll.folder_path,
+            )
             listing.append(
                 (
-                    roll.folder_path,
-                    roll.roll_id,
-                    roll.roll_name,
-                    count or 0,
-                    roll.film,
-                    roll_format if isinstance(roll_format, str) else None,
+                    sort_key,
+                    (
+                        roll.folder_path,
+                        roll.roll_id,
+                        roll.roll_name,
+                        count or 0,
+                        roll.film,
+                        roll_format if isinstance(roll_format, str) else None,
+                    ),
                 )
             )
         listing.sort(key=lambda entry: entry[0])
-        return listing
+        return [entry for _, entry in listing]
 
 
 def delete_roll(roll_dir: Path) -> str:
