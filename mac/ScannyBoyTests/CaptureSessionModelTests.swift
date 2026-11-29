@@ -418,6 +418,53 @@ struct CaptureSessionModelTests {
         #expect(model.baseFrameError == nil)
     }
 
+    /// A base-frame run whose `roll set-base-frame` fails with `code`.
+    private func shootBaseFrameFailing(with code: String) async throws -> CaptureSessionModel {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let roll = directory.appending(path: "roll", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: roll, withIntermediateDirectories: true)
+        let script = """
+            if [ "$1" = "roll" ] && [ "$2" = "set-base-frame" ]; then
+              echo '\(TestEvents.line(#"{"event":"started","command":"roll set-base-frame"}"#))'
+              echo '\(TestEvents.line("{\"event\":\"error\",\"code\":\"\(code)\",\"message\":\"nope\"}"))'
+              echo '\(TestEvents.line(#"{"event":"finished","status":"failed","exit_status":1}"#))'
+              exit 1
+            fi
+            exit 1
+            """
+        let executable = try TestSupport.writeTestExecutable(script, in: directory)
+        let model = CaptureSessionModel(
+            runner: CLIRunner(executable: executable), camera: FakeTetherCamera()
+        )
+        model.rollURL = roll
+        model.captureBaseFolder = directory
+        await model.connect()
+        await model.shootBaseFrame()
+        return model
+    }
+
+    @Test(
+        "a base frame whose rebate is a strip opens the area selector instead of an error",
+        arguments: ["FILM_BASE_NOT_FOUND", "FILM_BASE_TOO_SMALL", "FILM_BASE_AMBIGUOUS"]
+    )
+    func baseFrameGateFailureOpensSelector(code: String) async throws {
+        let model = try await shootBaseFrameFailing(with: code)
+        #expect(model.isSelectingBaseFrameRegion)
+        #expect(model.baseFrameError == nil)
+        #expect(model.lastBaseFrameURL != nil)
+    }
+
+    @Test(
+        "an exposure fault still shows its error: selecting an area cannot fix it",
+        arguments: ["FILM_BASE_CLIPPED", "FILM_BASE_TOO_DARK"]
+    )
+    func baseFrameExposureFaultStaysAnError(code: String) async throws {
+        let model = try await shootBaseFrameFailing(with: code)
+        #expect(!model.isSelectingBaseFrameRegion)
+        #expect(model.baseFrameError != nil)
+    }
+
     @Test("shootBaseFrame can replace an existing base frame")
     func shootBaseFrameReplace() async throws {
         let directory = try Self.makeTemporaryDirectory()
