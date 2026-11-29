@@ -1254,7 +1254,9 @@ struct ConfigurationModelTests {
         film: String? = nil,
         filmKind: String? = "colour",
         locked: Bool = false,
-        metadataSetLines: [String]? = nil
+        metadataSetLines: [String]? = nil,
+        defaults: UserDefaults? = nil,
+        seedRememberedSetup: Bool = false
     ) async throws -> ConfigurationModel {
         let rollDir = directory.appending(path: "roll", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: rollDir, withIntermediateDirectories: true)
@@ -1271,8 +1273,10 @@ struct ConfigurationModelTests {
             metadataSetLines: metadataSetLines
         )
         let model = ConfigurationModel(
-            runner: CLIRunner(executable: executable), defaults: Self.isolatedDefaults()
+            runner: CLIRunner(executable: executable),
+            defaults: defaults ?? Self.isolatedDefaults()
         )
+        if seedRememberedSetup { model.seedRememberedSetup(on: rollDir) }
         model.rollURL = rollDir
         await model.waitForPendingProbes()
         return model
@@ -1330,6 +1334,70 @@ struct ConfigurationModelTests {
         // The fake's `roll info` answers monochrome once the kind is set.
         #expect(model.filmKind == "monochrome")
         #expect(changes == 1)
+    }
+
+    @Test("the last film stock and film type are remembered for the next roll")
+    func filmStockAndKindAreRemembered() async throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let defaults = Self.isolatedDefaults()
+        let model = try await makeFilmStockModel(in: directory, defaults: defaults)
+
+        await model.setFilmStock("Home Brew")
+        await model.setFilmKind("colour")
+
+        #expect(defaults.string(forKey: ConfigurationModel.lastFilmStockKey) == "Home Brew")
+        #expect(defaults.string(forKey: ConfigurationModel.lastFilmKindKey) == model.filmKind)
+
+        await model.setFilmStock(nil)
+        #expect(defaults.string(forKey: ConfigurationModel.lastFilmStockKey) == nil)
+    }
+
+    @Test("a freshly created roll takes the remembered film stock and type")
+    func seededRollTakesRememberedStockAndKind() async throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let defaults = Self.isolatedDefaults()
+        defaults.set("Home Brew", forKey: ConfigurationModel.lastFilmStockKey)
+        defaults.set("colour", forKey: ConfigurationModel.lastFilmKindKey)
+
+        let model = try await makeFilmStockModel(
+            in: directory, filmKind: nil, defaults: defaults, seedRememberedSetup: true
+        )
+
+        #expect(Self.metadataSetLog(in: directory).contains(#""film":"Home Brew""#))
+        #expect(model.filmStock == "Home Brew")
+        #expect(Self.kindWasSet(in: directory))
+    }
+
+    @Test("an unseeded roll keeps its own film stock and type")
+    func unseededRollIgnoresRememberedStockAndKind() async throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let defaults = Self.isolatedDefaults()
+        defaults.set("Home Brew", forKey: ConfigurationModel.lastFilmStockKey)
+        defaults.set("colour", forKey: ConfigurationModel.lastFilmKindKey)
+
+        let model = try await makeFilmStockModel(in: directory, filmKind: nil, defaults: defaults)
+
+        #expect(model.filmStock == nil)
+        #expect(model.filmKind == nil)
+        #expect(!Self.kindWasSet(in: directory))
+    }
+
+    @Test("a seeded roll that already has a film stock keeps it")
+    func seededRollKeepsItsOwnStock() async throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let defaults = Self.isolatedDefaults()
+        defaults.set("Home Brew", forKey: ConfigurationModel.lastFilmStockKey)
+
+        let model = try await makeFilmStockModel(
+            in: directory, film: "Kodak Gold 200", defaults: defaults, seedRememberedSetup: true
+        )
+
+        #expect(model.filmStock == "Kodak Gold 200")
+        #expect(Self.metadataSetLog(in: directory).isEmpty)
     }
 
     @Test("a stock on an unset film type fills the type in")
