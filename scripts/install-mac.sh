@@ -8,8 +8,8 @@
 # and mac/project.yml before the build, so the app, its CLI helper and the
 # toolbar label all agree. The app is always installed into /Applications, and
 # any previously installed copy there is removed first. After a successful
-# install the version bump is committed and tagged vX.Y.Z (only the three
-# version files are committed; other working-tree changes are left alone).
+# install the version bump is committed and tagged vX.Y.Z (only the version
+# files and the lockfile are committed; other working-tree changes are left alone).
 #
 # Set SIGN_IDENTITY to re-sign the installed app with a stable identity (for
 # example "Apple Development: Name (TEAMID)"). Ad-hoc signatures change on
@@ -38,6 +38,7 @@ BUMP="$1"
 PYPROJECT="$ROOT_DIR/cli/pyproject.toml"
 SPEC="$ROOT_DIR/cli/packaging/scanny_boy.spec"
 PROJECT_YML="$ROOT_DIR/mac/project.yml"
+LOCKFILE="$ROOT_DIR/cli/uv.lock"
 
 CURRENT="$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' "$PYPROJECT" | head -n 1)"
 if [[ -z "$CURRENT" ]]; then
@@ -66,6 +67,10 @@ echo "Version: $CURRENT -> $NEW_VERSION"
 sed -i '' "s/^version = \"$CURRENT\"$/version = \"$NEW_VERSION\"/" "$PYPROJECT"
 sed -E -i '' "s/(\"CFBundle(Short)?Version(String)?\": )\"[0-9.]+\"/\1\"$NEW_VERSION\"/" "$SPEC"
 sed -E -i '' "s/(CFBundle(Short)?Version(String)?: )\"[0-9.]+\"/\1\"$NEW_VERSION\"/" "$PROJECT_YML"
+
+# uv.lock records the project's own version, and CI runs `uv sync --locked`,
+# so the lockfile must move with it.
+(cd "$ROOT_DIR/cli" && uv lock)
 
 "$ROOT_DIR/scripts/build-cli.sh"
 
@@ -141,7 +146,7 @@ echo "Launch it from Finder, Spotlight, or: open -a \"$DEST_APP\""
 
 # Record the release: commit the version bump so the tag points at sources
 # that actually carry this version, then tag it.
-git -C "$ROOT_DIR" add -- "$PYPROJECT" "$SPEC" "$PROJECT_YML"
-git -C "$ROOT_DIR" commit -m "Release $TAG" -- "$PYPROJECT" "$SPEC" "$PROJECT_YML"
+git -C "$ROOT_DIR" add -- "$PYPROJECT" "$SPEC" "$PROJECT_YML" "$LOCKFILE"
+git -C "$ROOT_DIR" commit -m "Release $TAG" -- "$PYPROJECT" "$SPEC" "$PROJECT_YML" "$LOCKFILE"
 git -C "$ROOT_DIR" tag -a "$TAG" -m "ScannyBoy $NEW_VERSION"
 echo "Tagged $TAG (not pushed; run: git push origin $TAG)"
