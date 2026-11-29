@@ -2,7 +2,7 @@ import Foundation
 
 /// Where the app keeps its preferences, state, caches and default folders —
 /// and the guarantee that neither a development build nor a test run ever
-/// touches the ones belonging to the app installed in `~/Applications`.
+/// touches the ones belonging to the app installed in `/Applications`.
 ///
 /// There are three profiles:
 ///

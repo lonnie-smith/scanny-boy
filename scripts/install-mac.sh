@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Builds a Release ScannyBoy.app and installs it into ~/Applications.
+# Builds a Release ScannyBoy.app and installs it into /Applications.
 #
 #   ./scripts/install-mac.sh patch|minor|major
 #
 # The one required argument says which part of the version to increment. The
 # new version is written to cli/pyproject.toml, cli/packaging/scanny_boy.spec
 # and mac/project.yml before the build, so the app, its CLI helper and the
-# toolbar label all agree. The app is always installed into ~/Applications, and
+# toolbar label all agree. The app is always installed into /Applications, and
 # any previously installed copy there is removed first. After a successful
 # install the version bump is committed and tagged vX.Y.Z (only the three
 # version files are committed; other working-tree changes are left alone).
@@ -21,8 +21,11 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DEST_DIR="$HOME/Applications"
-BUILD_DIR="$ROOT_DIR/mac/build"
+DEST_DIR="/Applications"
+# The ".noindex" suffix makes Spotlight skip the build products, so the only
+# ScannyBoy.app it finds is the installed one.
+BUILD_DIR="$ROOT_DIR/mac/build.noindex"
+LEGACY_APP="$HOME/Applications/ScannyBoy.app"
 BUILT_APP="$BUILD_DIR/Build/Products/Release/ScannyBoy.app"
 DEST_APP="$DEST_DIR/ScannyBoy.app"
 
@@ -112,6 +115,13 @@ if pgrep -x ScannyBoy >/dev/null; then
     echo "error: ScannyBoy did not quit; close it and rerun." >&2
     exit 1
   fi
+fi
+
+# Earlier versions of this script installed into ~/Applications; remove that
+# copy so Spotlight and Launch Services do not see two installs.
+if [[ -e "$LEGACY_APP" ]]; then
+  echo "Removing legacy install: $LEGACY_APP"
+  rm -rf "$LEGACY_APP"
 fi
 
 mkdir -p "$DEST_DIR"
