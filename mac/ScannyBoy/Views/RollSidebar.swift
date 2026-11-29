@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The library sidebar: rolls sorted by name, a **+** to
+/// The library sidebar: rolls oldest to newest (the order `roll list` reports), a **+** to
 /// create one, and a context menu with Rename and Delete. Its whole content
 /// comes from `RollLibrary`'s one `roll list` scan — no filesystem
 /// enumeration of its own.
@@ -22,9 +22,11 @@ struct RollSidebar: View {
     @State private var deletingRoll: Roll?
     @State private var errorMessage: String?
 
-    private var sortedRolls: [Roll] {
-        library.rolls.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
-    }
+    /// `roll list` already reports the library oldest to newest (capture date,
+    /// else creation date), so the sidebar shows that order as it is: sorting
+    /// by name here would put "Roll 10" and "Roll 2" wherever the alphabet
+    /// says rather than where they were shot.
+    private var sortedRolls: [Roll] { library.rolls }
 
     var body: some View {
         List(selection: $selection) {
