@@ -374,6 +374,28 @@ def test_scan_library_negative_count_is_every_negative(tmp_path):
     assert listings[0].negative_count == 2
 
 
+def test_scan_library_lists_rolls_oldest_first_not_alphabetically(tmp_path):
+    # Created newest-name-first so neither creation order nor the alphabet
+    # alone explains the result.
+    zulu = create_roll(tmp_path, "Zulu", film_kind="colour")
+    alpha = create_roll(tmp_path, "Alpha", film_kind="colour")
+    mid = create_roll(tmp_path, "Mid", film_kind="colour")
+    for roll_dir, created_at, capture_date in (
+        (zulu, "2026-01-05T10:00:00+00:00", None),
+        (alpha, "2026-03-01T10:00:00+00:00", None),
+        (mid, "2026-04-01T10:00:00+00:00", "2025-12-25"),
+    ):
+        manifest = load_roll_manifest(roll_dir)
+        manifest.created_at = created_at
+        manifest.metadata.roll_capture_date = capture_date
+        write_roll_manifest(roll_dir, manifest)
+
+    listings = scan_library(tmp_path)
+
+    # Mid was shot first (capture date wins over creation date).
+    assert [listing.roll_name for listing in listings] == ["Mid", "Zulu", "Alpha"]
+
+
 def test_roll_list_emits_one_event_for_the_whole_library(tmp_path):
     create_roll(tmp_path, "Roll A", film_kind="colour")
     create_roll(tmp_path, "Roll B", film_kind="colour")
