@@ -212,6 +212,11 @@ public struct CLICommand: Sendable, Hashable {
     /// the CLI derives `film_date` from the scans' own capture times
     /// (CONTRACT.md). `overwrite` is only ever set after the user has
     /// confirmed the replacements.
+    ///
+    /// `composeRoll` is the capture queue's fused path for a single-frame
+    /// negative: the same process then runs the capture check and
+    /// `stitch --compose-only` against that roll, composing from the decoded
+    /// frame instead of reading the intermediate back.
     public static func prepare(
         input: URL,
         files: [String],
@@ -220,7 +225,8 @@ public struct CLICommand: Sendable, Hashable {
         down: Int = 1,
         jobs: Int? = nil,
         overwrite: Bool = false,
-        rig: String? = nil
+        rig: String? = nil,
+        composeRoll: URL? = nil
     ) -> CLICommand {
         var arguments = ["prepare", "--input", input.path]
         arguments.append("--files")
@@ -235,6 +241,9 @@ public struct CLICommand: Sendable, Hashable {
         }
         if let rig {
             arguments.append(contentsOf: ["--rig", rig])
+        }
+        if let composeRoll {
+            arguments.append(contentsOf: ["--compose-roll", composeRoll.path])
         }
         return CLICommand(arguments: arguments)
     }

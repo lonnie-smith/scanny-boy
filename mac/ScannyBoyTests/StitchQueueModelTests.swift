@@ -124,7 +124,7 @@ struct StitchQueueModelTests {
     }
 
     private static func makeQueue(
-        script: String, in directory: URL, parallel: Int = 2
+        script: String, in directory: URL, parallel: Int = 2, fuse: Bool = false
     ) throws -> StitchQueueModel {
         let executable = try makeExecutable(in: directory, script: script)
         let defaults = scratchDefaults()
@@ -135,6 +135,9 @@ struct StitchQueueModelTests {
             stateDirectory: directory.appending(path: "support", directoryHint: .isDirectory)
         )
         queue.busyRetryDelay = .milliseconds(150)
+        // Every scenario here enqueues 1x1 negatives; they exercise the
+        // four-step path unless a test asks for the fused one.
+        queue.fuseSingleFrame = fuse
         return queue
     }
 
@@ -287,6 +290,7 @@ struct StitchQueueModelTests {
             """
         let executable = try Self.makeExecutable(in: directory, script: script)
         let queue = StitchQueueModel(runner: CLIRunner(executable: executable), stateDirectory: directory.appending(path: "support", directoryHint: .isDirectory))
+        queue.fuseSingleFrame = false
         var notifications: [String] = []
         queue.onNegativePublished = { notifications.append("published") }
         queue.onRollUpdated = { notifications.append("rollUpdated") }
@@ -355,6 +359,7 @@ struct StitchQueueModelTests {
         )
         let executable = try Self.makeExecutable(in: directory, script: script)
         let queue = StitchQueueModel(runner: CLIRunner(executable: executable), stateDirectory: directory.appending(path: "support", directoryHint: .isDirectory))
+        queue.fuseSingleFrame = false
         let captureFolder = directory.appending(path: "capture", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: captureFolder, withIntermediateDirectories: true)
         queue.configure(
@@ -385,6 +390,7 @@ struct StitchQueueModelTests {
         let script = Self.orderingScript(slowPrepare: 1, stitch: 0.2, stitchLog: stitchLog)
         let executable = try Self.makeExecutable(in: directory, script: script)
         let queue = StitchQueueModel(runner: CLIRunner(executable: executable), stateDirectory: directory.appending(path: "support", directoryHint: .isDirectory))
+        queue.fuseSingleFrame = false
         let captureFolder = directory.appending(path: "capture", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: captureFolder, withIntermediateDirectories: true)
         queue.configure(
@@ -420,6 +426,7 @@ struct StitchQueueModelTests {
         )
         let executable = try Self.makeExecutable(in: directory, script: script)
         let queue = StitchQueueModel(runner: CLIRunner(executable: executable), stateDirectory: directory.appending(path: "support", directoryHint: .isDirectory))
+        queue.fuseSingleFrame = false
         let folderA = directory.appending(path: "captureA", directoryHint: .isDirectory)
         let folderB = directory.appending(path: "captureB", directoryHint: .isDirectory)
         for url in [folderA, folderB] {
@@ -454,6 +461,7 @@ struct StitchQueueModelTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let runner = CLIRunner(executable: URL(fileURLWithPath: "/usr/bin/false"))
         let queue = StitchQueueModel(runner: runner, stateDirectory: directory.appending(path: "support", directoryHint: .isDirectory))
+        queue.fuseSingleFrame = false
         let captureFolder = directory.appending(path: "capture", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: captureFolder, withIntermediateDirectories: true)
         let frame = captureFolder.appending(path: "scan.NEF")
@@ -486,6 +494,7 @@ struct StitchQueueModelTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let runner = CLIRunner(executable: URL(fileURLWithPath: "/usr/bin/false"))
         let queue = StitchQueueModel(runner: runner, stateDirectory: directory.appending(path: "support", directoryHint: .isDirectory))
+        queue.fuseSingleFrame = false
         let rollA = directory.appending(path: "rollA", directoryHint: .isDirectory)
         let rollB = directory.appending(path: "rollB", directoryHint: .isDirectory)
         let folderA = directory.appending(path: "captureA", directoryHint: .isDirectory)
@@ -534,6 +543,7 @@ struct StitchQueueModelTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let runner = CLIRunner(executable: URL(fileURLWithPath: "/usr/bin/false"))
         let queue = StitchQueueModel(runner: runner, stateDirectory: directory.appending(path: "support", directoryHint: .isDirectory))
+        queue.fuseSingleFrame = false
         let captureFolder = directory.appending(path: "capture", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: captureFolder, withIntermediateDirectories: true)
         queue.configure(
@@ -932,6 +942,238 @@ struct StitchQueueModelTests {
         // Nothing has pumped yet; the next enqueue does.
         Self.enqueue(["d"], on: queue, in: directory)
         #expect(await Self.waitFor(timeout: 1) { Self.steps(queue, .composing) == 3 })
+        _ = queue.discardUnpublished()
+    }
+
+    // MARK: - Fused single-frame prepare
+
+    private static func checked(passed: Bool, code: String? = nil) -> String {
+        let codeJSON = code.map { "\"\($0)\"" } ?? "null"
+        return event(
+            #"{"event":"capture_checked","passed":\#(passed),"code":\#(codeJSON),"message":"scripted check","global_rms_px":1.0,"used_clahe_fallback":false}"#
+        )
+    }
+
+    private static let composedEvent = event(
+        #"{"event":"negative_composed","group_id":"g","width":1,"height":1,"artifact_bytes":1}"#
+    )
+
+    /// A fake CLI whose `prepare` runs `prepare` (a shell snippet) in place of
+    /// the default, and which logs every invocation's argv as `argv ...`.
+    private static func fusedScript(
+        log: URL, prepare: String, compose: String = composeOK(seconds: 0.1),
+        commit: String = commitOK()
+    ) -> String {
+        """
+        LOG='\(log.path)'
+        echo "argv $*" >> "$LOG"
+        if [ "$1" = "prepare" ]; then
+          \(prepare)
+        fi
+        \(queueScript(log: log, compose: compose, commit: commit))
+        """
+    }
+
+    /// A fused prepare that checks, composes and exits cleanly.
+    private static let fusedPrepareOK = """
+        \(started)
+        \(checked(passed: true))
+        \(composedEvent)
+        \(finishedOK)
+        exit 0
+        """
+
+    private static func argvLines(_ log: URL, _ subcommand: String) -> [String] {
+        logLines(log).filter { $0.hasPrefix("argv \(subcommand)") }
+    }
+
+    @Test("a fused entry prepares, checks and composes in one process, then commits")
+    func fusedHappyPath() async throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let log = directory.appending(path: "queue.log")
+        let script = Self.fusedScript(log: log, prepare: Self.fusedPrepareOK)
+        let queue = try Self.makeQueue(script: script, in: directory, fuse: true)
+        Self.enqueue(["a"], on: queue, in: directory)
+        #expect(await Self.waitFor { queue.negatives.first?.step == .published })
+        let rollPath = directory.appending(path: "roll", directoryHint: .isDirectory).path
+        let prepares = Self.argvLines(log, "prepare")
+        #expect(prepares.count == 1)
+        #expect(prepares.first?.hasSuffix("--compose-roll \(rollPath)") == true)
+        #expect(Self.argvLines(log, "capture").isEmpty)
+        #expect(Self.logLines(log).filter { $0.hasPrefix("argv stitch") && $0.contains("--compose-only") }.isEmpty)
+        #expect(Self.logLines(log).contains("commit-start a"))
+    }
+
+    @Test("a fused entry whose check fails stops at checkFailed without a commit")
+    func fusedCheckFailed() async throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let log = directory.appending(path: "queue.log")
+        let prepare = """
+            \(Self.started)
+            \(Self.checked(passed: false, code: "CAPTURE_CHECK_FAILED"))
+            \(Self.finishedFailed)
+            exit 1
+            """
+        let script = Self.fusedScript(log: log, prepare: prepare)
+        let queue = try Self.makeQueue(script: script, in: directory, fuse: true)
+        Self.enqueue(["a"], on: queue, in: directory)
+        #expect(await Self.waitFor { queue.negatives.first?.step == .checkFailed })
+        #expect(queue.negatives.first?.failureCode == "CAPTURE_CHECK_FAILED")
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(queue.negatives.first?.step == .checkFailed)
+        #expect(!Self.logLines(log).contains { $0.hasPrefix("commit-start") })
+        #expect(Self.argvLines(log, "stitch").isEmpty)
+    }
+
+    @Test("a fused entry that finds the roll busy after its check falls back to the ordinary compose")
+    func fusedRollBusyFallsBack() async throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let log = directory.appending(path: "queue.log")
+        let prepare = """
+            \(Self.started)
+            \(Self.checked(passed: true))
+            \(Self.errorEvent("ROLL_BUSY"))
+            \(Self.finishedFailed)
+            exit 1
+            """
+        let script = Self.fusedScript(log: log, prepare: prepare)
+        let queue = try Self.makeQueue(script: script, in: directory, fuse: true)
+        Self.enqueue(["a"], on: queue, in: directory)
+        var sawWaitingStitch = false
+        var sawPrepareFailed = false
+        #expect(await Self.waitFor {
+            let step = queue.negatives.first?.step
+            if step == .waitingStitch { sawWaitingStitch = true }
+            if step == .prepareFailed || step == .checkFailed { sawPrepareFailed = true }
+            return step == .published
+        })
+        #expect(sawWaitingStitch)
+        #expect(!sawPrepareFailed)
+        #expect(Self.logLines(log).contains { $0.hasPrefix("argv stitch") && $0.contains("--compose-only") })
+        #expect(Self.logLines(log).contains("compose-start a"))
+        #expect(Self.argvLines(log, "prepare").count == 1)
+    }
+
+    @Test("a fused prepare that fails before any check is a prepare failure")
+    func fusedPrepareFails() async throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let log = directory.appending(path: "queue.log")
+        let prepare = """
+            \(Self.started)
+            \(Self.errorEvent("DECODE_FAILED"))
+            \(Self.finishedFailed)
+            exit 1
+            """
+        let script = Self.fusedScript(log: log, prepare: prepare)
+        let queue = try Self.makeQueue(script: script, in: directory, fuse: true)
+        Self.enqueue(["a"], on: queue, in: directory)
+        #expect(await Self.waitFor { queue.negatives.first?.step == .prepareFailed })
+        #expect(queue.negatives.first?.failureCode == "DECODE_FAILED")
+        #expect(!Self.logLines(log).contains { $0.hasPrefix("commit-start") })
+    }
+
+    @Test("discarding a fused entry cancels its running process")
+    func fusedDiscardCancels() async throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let log = directory.appending(path: "queue.log")
+        let prepare = """
+            trap 'echo "prepare-cancelled" >> "$LOG"; exit 143' TERM
+            \(Self.started)
+            \(Self.checked(passed: true))
+            echo "prepare-start" >> "$LOG"
+            sleep 20 >/dev/null 2>&1 &
+            wait
+            """
+        let script = Self.fusedScript(log: log, prepare: prepare)
+        let queue = try Self.makeQueue(script: script, in: directory, fuse: true)
+        Self.enqueue(["a"], on: queue, in: directory)
+        #expect(await Self.waitFor { Self.logLines(log).contains("prepare-start") })
+        #expect(await Self.waitFor { queue.negatives.first?.step == .composing })
+        _ = queue.discardUnpublished()
+        #expect(queue.negatives.isEmpty)
+        #expect(await Self.waitFor { Self.logLines(log).contains("prepare-cancelled") })
+        #expect(await Self.waitFor { !queue.isQueueBusy })
+    }
+
+    @Test("fused prepares respect the compose slot cap")
+    func fusedComposeCap() async throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let log = directory.appending(path: "queue.log")
+        let release = directory.appending(path: "release")
+        let prepare = """
+            echo "prepare-start $$" >> "$LOG"
+            while [ ! -e '\(release.path)' ]; do sleep 0.05; done
+            \(Self.started)
+            \(Self.checked(passed: true))
+            \(Self.composedEvent)
+            echo "prepare-end $$" >> "$LOG"
+            \(Self.finishedOK)
+            exit 0
+            """
+        let script = Self.fusedScript(log: log, prepare: prepare)
+        let queue = try Self.makeQueue(script: script, in: directory, parallel: 1, fuse: true)
+        Self.enqueue(["a", "b"], on: queue, in: directory)
+        #expect(await Self.waitFor { Self.logLines(log).contains { $0.hasPrefix("prepare-start") } })
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(Self.logLines(log).filter { $0.hasPrefix("prepare-start") }.count == 1)
+        #expect(Self.steps(queue, .preparing) == 1)
+        FileManager.default.createFile(atPath: release.path, contents: nil)
+        #expect(await Self.waitFor(timeout: 20) { queue.negatives.allSatisfy { $0.step == .published } })
+        let lines = Self.logLines(log)
+        #expect(lines.filter { $0.hasPrefix("prepare-start") }.count == 2)
+        #expect(Self.maxOverlap(lines, start: "prepare-start", end: "prepare-end") == 1)
+    }
+
+    @Test("restoring an interrupted prepare removes its work folder and prepares again")
+    func restoreClearsPreparingWorkFolder() async throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let log = directory.appending(path: "queue.log")
+        // The fused prepare parks, so the restored entry stays preparing.
+        let prepare = "echo \"prepare-start\" >> \"$LOG\"\n\(Self.started)\nexec sleep 5"
+        let script = Self.fusedScript(log: log, prepare: prepare)
+        let roll = directory.appending(path: "roll", directoryHint: .isDirectory)
+        let captureFolder = directory.appending(path: "capture", directoryHint: .isDirectory)
+        let work = captureFolder.appending(path: ".work/a", directoryHint: .isDirectory)
+        for folder in [roll, captureFolder, work] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        let stale = work.appending(path: "stale.tif")
+        FileManager.default.createFile(atPath: stale.path, contents: Data([1, 2, 3]))
+        let context = StitchQueueModel.EntryContext(
+            rollPath: roll.path, captureFolder: captureFolder.path, rigProfileID: nil, across: 1, down: 1
+        )
+        let entry = StitchQueueModel.QueuedNegative(
+            id: UUID(), stamp: "a", framePaths: [], workFolder: work.path,
+            step: .preparing, failureMessage: nil, failureCode: nil, enqueuedAt: Date(),
+            publishedAt: nil, outputFilename: nil, context: context
+        )
+        let state = StitchQueueModel.PersistedState(
+            rollPath: roll.path, captureFolder: captureFolder.path, rigProfileID: nil,
+            across: 1, down: 1, negatives: [entry]
+        )
+        let support = directory.appending(path: "support", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        try JSONEncoder().encode(state).write(
+            to: support.appending(path: StitchQueueModel.stateFilename)
+        )
+        let defaults = Self.scratchDefaults()
+        let queue = StitchQueueModel(
+            runner: CLIRunner(executable: try Self.makeExecutable(in: directory, script: script)),
+            defaults: defaults,
+            stateDirectory: support
+        )
+        #expect(!FileManager.default.fileExists(atPath: stale.path))
+        #expect(queue.negatives.map(\.stamp) == ["a"])
+        #expect(await Self.waitFor { Self.logLines(log).contains("prepare-start") })
+        #expect(!FileManager.default.fileExists(atPath: stale.path))
+        #expect(queue.negatives.first?.step == .preparing)
         _ = queue.discardUnpublished()
     }
 

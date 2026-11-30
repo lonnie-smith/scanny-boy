@@ -171,6 +171,11 @@ final class StitchQueueModel {
     private var retryNotBefore: [UUID: Date] = [:]
     /// How long an entry that found its roll busy waits before it retries.
     var busyRetryDelay: Duration = .milliseconds(500)
+    /// Whether a single-frame (1x1) entry prepares, checks and composes in one
+    /// process (`prepare --compose-roll`), composing from the decoded frame
+    /// instead of reading its intermediate back. Tests of the four-step path
+    /// turn it off.
+    var fuseSingleFrame = true
     /// Moves a replaced negative's frames to the Trash; tests substitute it.
     var recycle: ([URL]) -> Void = { urls in
         NSWorkspace.shared.recycle(urls) { _, _ in }
@@ -378,10 +383,83 @@ final class StitchQueueModel {
         mutate(&negatives[index])
     }
 
+    /// Whether `entry` takes the fused single-frame path.
+    private func isFused(_ entry: QueuedNegative) -> Bool {
+        guard fuseSingleFrame, let context = entry.context else { return false }
+        return context.across == 1 && context.down == 1
+    }
+
+    /// Composes running (a fused entry counts from the start of its prepare,
+    /// since its process composes before it exits) and, per normalized roll
+    /// path, entries composing or composed and waiting to commit — the two
+    /// quantities `parallelStitches` bounds.
+    private func composeLoad() -> (composing: Int, composedAhead: [String: Int]) {
+        var composing = 0
+        var composedAhead: [String: Int] = [:]
+        for entry in negatives {
+            guard let context = entry.context else { continue }
+            let fusedPreparing = entry.step == .preparing && isFused(entry)
+            if entry.step == .composing || fusedPreparing { composing += 1 }
+            if entry.step == .composing || entry.step == .waitingCommit || fusedPreparing {
+                composedAhead[Self.normalizedPath(context.rollURL), default: 0] += 1
+            }
+        }
+        return (composing, composedAhead)
+    }
+
+    /// Starts prepares, oldest first, up to `maxParallelPrepares`. A fused
+    /// single-frame entry also needs what a compose needs — a free compose
+    /// slot and room under its roll's composed-ahead bound (see
+    /// `startComposesIfNeeded`) — because its process composes too; one that
+    /// has to wait holds back later fused entries of its roll, so a roll's
+    /// composes still start in capture order.
     private func startPreparesIfNeeded() {
         guard activePrepareCount < Self.maxParallelPrepares else { return }
-        let waiting = negatives.filter { $0.step == .waitingPrepare || $0.step == .waitingForDisk }
-        for entry in waiting.prefix(Self.maxParallelPrepares - activePrepareCount) {
+        let limit = parallelStitches
+        var load = composeLoad()
+        var heldRolls: Set<String> = []
+        var openRolls: Set<String> = []
+        var startable: [QueuedNegative] = []
+        for entry in negatives {
+            guard activePrepareCount + startable.count < Self.maxParallelPrepares else { break }
+            let roll = entry.context.map { Self.normalizedPath($0.rollURL) }
+            defer { if let roll, !entry.step.isTerminal { openRolls.insert(roll) } }
+            guard entry.step == .waitingPrepare || entry.step == .waitingForDisk else {
+                // An earlier entry of the roll that has not composed yet
+                // (other than a fused one already composing in its prepare)
+                // keeps later fused entries from composing ahead of it.
+                let fusedInFlight = entry.step == .preparing && isFused(entry)
+                if let roll, entry.step.precedesCompose, !fusedInFlight {
+                    heldRolls.insert(roll)
+                }
+                continue
+            }
+            guard let roll else {
+                startable.append(entry)
+                continue
+            }
+            if isFused(entry) {
+                // `roll refresh` holds the roll lock exclusively, so a fused
+                // compose started now would only end ROLL_BUSY after its
+                // decode; wait, as `startComposesIfNeeded` does.
+                let underRollBound =
+                    load.composedAhead[roll, default: 0] < limit || !openRolls.contains(roll)
+                guard !isRefreshing, !heldRolls.contains(roll), load.composing < limit,
+                      underRollBound
+                else {
+                    heldRolls.insert(roll)
+                    continue
+                }
+                load.composing += 1
+                load.composedAhead[roll, default: 0] += 1
+            } else {
+                // A multi-frame entry prepares, then composes separately:
+                // nothing later on its roll may compose before it does.
+                heldRolls.insert(roll)
+            }
+            startable.append(entry)
+        }
+        for entry in startable {
             guard negatives.firstIndex(where: { $0.id == entry.id }) != nil else { continue }
             mutateEntry(id: entry.id) { $0.step = .preparing }
             activePrepareCount += 1
@@ -406,6 +484,10 @@ final class StitchQueueModel {
         guard let entry = negatives.first(where: { $0.id == id }),
               let context = entry.context
         else { return }
+        if isFused(entry) {
+            await runFusedPrepare(id: id, entry: entry, context: context)
+            return
+        }
         let files = entry.framePaths.map { URL(fileURLWithPath: $0).lastPathComponent }
         let work = URL(fileURLWithPath: entry.workFolder)
         try? FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
@@ -436,6 +518,73 @@ final class StitchQueueModel {
         }
         mutateEntry(id: id) { $0.step = .waitingCheck }
         await runCheck(id: id)
+        persistState()
+        pump()
+    }
+
+    /// A single-frame entry's prepare, check and compose in one process
+    /// (`prepare --compose-roll`). The entry shows `preparing` until the
+    /// process reports its check, then `composing`; it leaves at the outcome
+    /// the separate steps would have reached: `checkFailed` for a failed
+    /// check, `waitingCommit` once it has composed (or failed to: the commit
+    /// recomposes from the intermediate, as after a separate compose), and
+    /// `waitingStitch` when the roll was busy, so the ordinary compose takes
+    /// over. The session is held with the composes so Discard cancels it.
+    private func runFusedPrepare(id: UUID, entry: QueuedNegative, context: EntryContext) async {
+        let files = entry.framePaths.map { URL(fileURLWithPath: $0).lastPathComponent }
+        let work = URL(fileURLWithPath: entry.workFolder)
+        try? FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        let command = CLICommand.prepare(
+            input: context.captureFolderURL,
+            files: files,
+            out: work,
+            across: context.across,
+            down: context.down,
+            rig: context.rigProfileID,
+            composeRoll: context.rollURL
+        )
+        var check: CheckResult?
+        let result = await runCommand(
+            id: id, command,
+            onSession: { [weak self] session in self?.composeSessions[id] = session },
+            onEvent: { [weak self] event in
+                guard let self, event.kind == .captureChecked else { return }
+                let passed = event.captureCheckPassed ?? false
+                check = CheckResult(passed: passed, code: event.code, message: event.message)
+                guard passed, self.negatives.contains(where: { $0.id == id }) else { return }
+                self.mutateEntry(id: id) { $0.step = .composing }
+                self.progress[id] = StepProgress(
+                    completed: 0, total: 0, step: nil, startedAt: .now
+                )
+                self.persistState()
+            }
+        )
+        composeSessions.removeValue(forKey: id)
+        progress.removeValue(forKey: id)
+        guard negatives.contains(where: { $0.id == id }) else { return }
+        switch check {
+        case .some(let check) where check.passed:
+            if result.failed, result.code == .rollBusy {
+                mutateEntry(id: id) { $0.step = .waitingStitch }
+                scheduleRetry(for: id)
+            } else {
+                mutateEntry(id: id) { $0.step = .waitingCommit }
+            }
+        case .some(let check):
+            mutateEntry(id: id) {
+                $0.step = .checkFailed
+                $0.failureCode = check.code?.name
+                $0.failureMessage = check.message
+            }
+        case .none where result.insufficientDisk:
+            mutateEntry(id: id) { $0.step = .waitingForDisk }
+        case .none:
+            mutateEntry(id: id) {
+                $0.step = .prepareFailed
+                $0.failureCode = result.code?.name
+                $0.failureMessage = result.message
+            }
+        }
         persistState()
         pump()
     }
@@ -488,15 +637,7 @@ final class StitchQueueModel {
         // now would fail ROLL_BUSY.
         guard !isRefreshing else { return }
         let limit = parallelStitches
-        var composing = 0
-        var composedAhead: [String: Int] = [:]
-        for entry in negatives {
-            guard let context = entry.context else { continue }
-            if entry.step == .composing { composing += 1 }
-            if entry.step == .composing || entry.step == .waitingCommit {
-                composedAhead[Self.normalizedPath(context.rollURL), default: 0] += 1
-            }
-        }
+        var (composing, composedAhead) = composeLoad()
         // Rolls with an earlier entry still short of composing, and rolls
         // with any earlier entry not yet finished.
         var heldRolls: Set<String> = []
@@ -858,7 +999,11 @@ final class StitchQueueModel {
                 // artifact is gone or stale.
                 copy.step = .waitingCommit
             case .preparing, .checking, .waitingCheck:
+                // Prepared again from its frames, into an empty work folder:
+                // whatever an interrupted prepare left there would otherwise
+                // make the new one refuse to overwrite it.
                 copy.step = .waitingPrepare
+                try? FileManager.default.removeItem(atPath: copy.workFolder)
             default:
                 break
             }

@@ -224,7 +224,7 @@ scanny-boy probe      --input DIR [--files FILE [FILE ...]] [--per-negative N | 
 
 scanny-boy prepare    --input DIR --files FILE [FILE ...] --out DIR
                       [--per-negative N | --grid AxD]
-                      [--jobs N] [--overwrite] [--rig ID]
+                      [--jobs N] [--overwrite] [--rig ID] [--compose-roll DIR]
 
 scanny-boy stitch     --work DIR --roll DIR [--jobs N] [--overwrite] [--allow-partial]
                       [--negatives ID ... | --compose-only

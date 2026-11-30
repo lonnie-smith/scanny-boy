@@ -2402,3 +2402,39 @@ single-process, exclusive-lock stitch. Edit, metadata and delete are still
 excluded while a roll's queue has work, because `_persist` still replaces whole
 negative records. Every published pixel, name, id and record field is
 unchanged.
+
+## Single-frame captures prepare, check and compose in one process
+
+The capture queue ran four processes per negative: `prepare`, `capture
+check`, `stitch --compose-only` and the commit. Between them the intermediate
+TIFF was written once, hashed four times (at publish, then by the check, the
+compose and the commit), and read back and inflated by the compose. For a 1x1
+negative none of that buys anything: there is no registration, and the frame
+the compose reads is the array the prepare just wrote.
+
+`prepare --compose-roll ROLL` (one file, `--grid 1x1` only) now runs the
+check and the compose in the prepare's process. `run_convert(retain_frames=)`
+keeps the decoded uint16 frame once its TIFF is finished, and
+`run_compose(frames=)` composes from it instead of `tifffile.imread`. The
+intermediate is lossless, so the compose artifact is byte-identical. Neither
+the check nor the compose re-hashes the TIFF it wrote moments earlier in the
+same process. The events are the ones the separate commands emit
+(`capture_checked`, then the compose's), under one `started`/`finished`.
+
+**The TIFF stays.** Queue resume after a relaunch, Re-stitch of a failed
+negative, the commit's EXIF and `DateTimeOriginal` read-back, and the
+compose-artifact fingerprint all depend on it. The commit is still a
+separate process and still verifies the intermediate's hash, which remains
+the integrity guarantee.
+
+**Only 1x1.** A multi-frame compose peaks near 9 GiB and is bounded by
+"Parallel stitches", while prepares run two at a time. Fusing them would
+mean holding several full frames per process and reworking that budget. A
+fused 1x1 prepare counts against the compose cap and its roll's
+composed-ahead bound from the moment it starts, so it never adds compose-sized
+processes beyond the setting.
+
+**Restore.** An entry interrupted while preparing or checking is prepared
+again from its frames into an emptied work folder. Before this change, the
+leftovers of an interrupted prepare could make the re-prepare refuse with
+`OUTPUT_CONFLICT`.

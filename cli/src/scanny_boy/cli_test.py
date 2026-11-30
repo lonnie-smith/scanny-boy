@@ -2942,6 +2942,36 @@ def test_omitting_both_grid_and_per_negative_is_a_usage_error(capsys, command):
     assert "--grid" in err and "--per-negative" in err
 
 
+@pytest.mark.parametrize(
+    ("grid", "files"),
+    [("2x1", ["a.NEF"]), ("1x1", ["a.NEF", "b.NEF"])],
+)
+def test_prepare_compose_roll_needs_exactly_one_single_frame_negative(
+    capsys, grid, files
+):
+    """`--compose-roll` holds one decoded frame in memory: anything but one
+    file at `--grid 1x1` is a usage error, before any work starts."""
+    status = main(
+        [
+            "prepare",
+            "--input",
+            "/tmp/in",
+            "--files",
+            *files,
+            "--grid",
+            grid,
+            "--out",
+            "/tmp/out",
+            "--compose-roll",
+            "/tmp/roll",
+        ]
+    )
+    assert status == 2
+    events, err = _stdout_events(capsys)
+    assert events == []
+    assert "--compose-roll" in err
+
+
 def test_malformed_grid_is_a_usage_error(capsys):
     status = main(
         [

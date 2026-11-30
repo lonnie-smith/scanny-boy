@@ -279,6 +279,18 @@ def build_parser() -> argparse.ArgumentParser:
     prepare.add_argument("--jobs", type=int, metavar="N")
     prepare.add_argument("--overwrite", action="store_true")
     prepare.add_argument("--rig", metavar="PROFILE_ID")
+    prepare.add_argument(
+        "--compose-roll",
+        metavar="DIR",
+        dest="compose_roll",
+        default=None,
+        help=(
+            "a single-frame negative only (one file, --grid 1x1): after "
+            "preparing, run the capture check and `stitch --compose-only` "
+            "against this roll in the same process, composing from the "
+            "decoded frame instead of reading the intermediate back"
+        ),
+    )
 
     stitch = subparsers.add_parser(
         "stitch",
@@ -2220,6 +2232,120 @@ def _run_capture_command(args, writer: EventWriter) -> int:
     return 0 if outcome.passed else 1
 
 
+def _check_and_compose(
+    args, writer: EventWriter, run_id: str, cancel, frames: dict
+) -> int:
+    """`prepare --compose-roll`'s second half, run in the prepare process
+    once the single-frame negative has converted: `capture check` and then
+    `stitch --compose-only`, emitting exactly the events those two commands
+    do (`capture_checked`, then the compose's progress, `negative_composed`
+    or its error) under the prepare's one `started`/`finished` pair.
+
+    The intermediate was hashed as it was written, moments ago and in this
+    process, so neither step re-hashes it, and the compose takes the decoded
+    frame from `frames` rather than reading the TIFF back. The commit
+    (`stitch`), a separate process, still verifies it. Exits 0 only when the
+    check passed and the compose succeeded; a failed check exits 1 without
+    composing, like `capture check`."""
+    from scanny_boy.capture_check import CaptureCheckFailure, run_capture_check
+    from scanny_boy.library import repo
+    from scanny_boy.registration import StitchError
+    from scanny_boy.roll_lock import RollBusyError, shared_roll_lock
+    from scanny_boy.stitch_pipeline import run_compose
+
+    work = Path(args.out)
+    try:
+        check = run_capture_check(
+            work,
+            rig_profile_id=args.rig,
+            emit=writer.write,
+            run_id=run_id,
+            verify_intermediates=False,
+        )
+    except CaptureCheckFailure as exc:
+        # Reported as the check's own failure, so the queue files it as a
+        # failed check exactly as it would a separate `capture check`'s.
+        writer.write(ErrorEvent(run_id=run_id, code=exc.code, message=exc.message))
+        writer.write(
+            CaptureChecked(
+                run_id=run_id,
+                passed=False,
+                code=exc.code.value,
+                message=exc.message,
+                global_rms_px=None,
+                used_clahe_fallback=False,
+            )
+        )
+        writer.write(Finished(run_id=run_id, status="failed", exit_status=1))
+        return 1
+    writer.write(
+        CaptureChecked(
+            run_id=run_id,
+            passed=check.passed,
+            code=check.code,
+            message=check.message,
+            global_rms_px=check.global_rms_px,
+            used_clahe_fallback=check.used_clahe_fallback,
+        )
+    )
+    if not check.passed:
+        writer.write(Finished(run_id=run_id, status="failed", exit_status=1))
+        return 1
+
+    # The roll lock is taken only now, shared, as `stitch --compose-only`
+    # takes it: the prepare and check never touch the roll.
+    roll = Path(args.compose_roll)
+    try:
+        with shared_roll_lock(roll):
+            outcome = run_compose(
+                work,
+                roll,
+                run_id=run_id,
+                jobs=1,
+                cancel=cancel,
+                emit=writer.write,
+                rig_profile_id=args.rig,
+                frames=frames,
+                verify_intermediates=False,
+            )
+    except (StitchError, repo.RollNotRegisteredError) as exc:
+        writer.write(ErrorEvent(run_id=run_id, code=exc.code, message=exc.message))
+        writer.write(Finished(run_id=run_id, status="failed", exit_status=1))
+        return 1
+    except RollBusyError as exc:
+        return _fail_roll_busy(writer, exc, run_id=run_id)
+    finally:
+        frames.clear()
+
+    if outcome.status == "cancelled":
+        writer.write(
+            ErrorEvent(
+                run_id=run_id,
+                code=Code.CANCELLED,
+                message=(
+                    "cancelled at the user's request; the negative was prepared "
+                    "and checked, and its compose was discarded"
+                ),
+            )
+        )
+        writer.write(
+            Finished(
+                run_id=run_id, status="cancelled", exit_status=CANCELLED_EXIT_STATUS
+            )
+        )
+        return CANCELLED_EXIT_STATUS
+
+    exit_status = 0 if outcome.status == "complete" else 1
+    writer.write(
+        Finished(
+            run_id=run_id,
+            status="success" if exit_status == 0 else "failed",
+            exit_status=exit_status,
+        )
+    )
+    return exit_status
+
+
 def _run_roll_set_flatfield_reference(args, writer: EventWriter) -> int:
     """The `roll set-flatfield-reference` subcommand."""
     from scanny_boy import calibration, flatfield
@@ -2820,6 +2946,18 @@ def run_argv(
             return 2
         spec = GridSpec(across=per_negative, down=1)
 
+    # `prepare --compose-roll` holds the decoded frame in memory until it is
+    # composed, so it is for exactly one single-frame negative: the tether
+    # queue's 1x1.
+    if getattr(args, "compose_roll", None) is not None and (
+        len(files or []) != 1 or spec is None or spec.count != 1
+    ):
+        return _usage_error(
+            parser,
+            "--compose-roll takes one single-frame negative: exactly one "
+            "--files entry with --grid 1x1",
+        )
+
     jobs = getattr(args, "jobs", None)
     if jobs is not None and not (MIN_JOBS <= jobs <= MAX_JOBS):
         return _usage_error(
@@ -3023,6 +3161,8 @@ def _dispatch_command(
     # removed afterwards; it only sets the token's flag, and every
     # deletion, manifest update, and final event below happens on this
     # thread through ordinary control flow.
+    # `--compose-roll` keeps the decoded frame for the compose below.
+    retained: dict | None = {} if args.compose_roll is not None else None
     try:
         with command_cancellation(cancel) as scope:
             outcome = run_convert(
@@ -3039,7 +3179,10 @@ def _dispatch_command(
                 rig_profile=rig_profile,
                 flat_field_block=None,
                 grid=spec,
+                retain_frames=retained,
             )
+            if retained is not None and outcome.status == "complete":
+                return _check_and_compose(args, writer, run_id, scope, retained)
     except ConvertFailure as exc:
         writer.write(ErrorEvent(run_id=run_id, code=exc.code, message=exc.message))
         writer.write(Finished(run_id=run_id, status="failed", exit_status=1))

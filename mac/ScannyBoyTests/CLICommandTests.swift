@@ -148,6 +148,19 @@ struct CLICommandTests {
         #expect(!command.arguments.contains("--overwrite"))
     }
 
+    @Test("prepare appends --compose-roll only when a roll is given")
+    func prepareComposeRoll() {
+        let fused = CLICommand.prepare(
+            input: Self.input,
+            files: ["a.NEF"],
+            out: Self.out,
+            composeRoll: URL(fileURLWithPath: "/r")
+        )
+        #expect(Array(fused.arguments.suffix(2)) == ["--compose-roll", "/r"])
+        let plain = CLICommand.prepare(input: Self.input, files: ["a.NEF"], out: Self.out)
+        #expect(!plain.arguments.contains("--compose-roll"))
+    }
+
     @Test("run carries every required flag")
     func runRequiredFlags() {
         let command = CLICommand.run(
