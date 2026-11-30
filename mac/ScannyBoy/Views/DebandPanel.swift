@@ -28,8 +28,7 @@ struct DebandPanel: View {
     private var regions: [NegativeDeband.Region] { summary?.regions ?? [] }
 
     private var isBusy: Bool {
-        edit.isDebanding || edit.isRotating || edit.isDeleting || edit.isCropping
-            || runIsActive
+        edit.isWriting || runIsActive
     }
 
     /// The controls that edit an existing op: off on a mono roll, while a

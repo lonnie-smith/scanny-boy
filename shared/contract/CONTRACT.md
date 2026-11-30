@@ -4,7 +4,7 @@ The Swift app invokes the packaged `scanny-boy` binary as a subprocess. This
 document is the source of truth for that interface; update it whenever the
 CLI's args or output shape change, and update `schema.json` alongside it.
 
-`PROTOCOL_VERSION` (`events.py`, currently **31**) is the current
+`PROTOCOL_VERSION` (`events.py`, currently **32**) is the current
 event-stream version, and
 `manifest_format_version` (roll record) is currently 10. `schema.json` is the
 authoritative JSON Schema for one event line; `manifest.schema.json` and
@@ -245,7 +245,7 @@ scanny-boy framelog rolls [--status all|active|finished] [--base-url URL]
 scanny-boy framelog roll  --roll DIR --ref UID|NUMBER [--base-url URL]
 scanny-boy framelog apply --roll DIR --ref UID --assignments JSON [--base-url URL]
 
-scanny-boy edit rotate --roll DIR --negative ID [ID ...] --direction cw|ccw
+scanny-boy edit rotate --roll DIR --negative ID [ID ...] --direction cw|ccw|180
 scanny-boy edit flip   --roll DIR --negative ID [ID ...]
 scanny-boy edit crop   --roll DIR --negative ID (--x PX --y PX --width PX --height PX
                        [--tilt DEG] [--preset FORMAT] [--full-frame] [--source auto] | --reset)
@@ -655,9 +655,9 @@ fields untouched), and emits `metadata_updated`. It fails with
 `NEGATIVE_NOT_FOUND` for an unknown negative and `INVALID_METADATA` for an
 out-of-range or non-monotonic assignment.
 
-`edit rotate` records a 90-degree rotation of one or more negatives —
+`edit rotate` records a quarter- or half-turn rotation of one or more negatives —
 `cw` clockwise,
-`ccw` counter-clockwise — by appending to each negative's ordered edits ops
+`ccw` counter-clockwise, `180` a half turn (protocol 32) — by appending to each negative's ordered edits ops
 log in the library database. The published TIFF is never modified. It
 regenerates each CLI-rendered preview (a lossless PNG under Application
 Support, path recorded on the negative) and emits `edit_recorded` per

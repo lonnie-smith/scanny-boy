@@ -485,6 +485,37 @@ def test_net_rotation_composes_quarter_turns(roll_dir):
     assert repo.net_rotation_quarter_turns(roll_dir, "rid-1-negative-01") == 0
 
 
+def test_half_turn_composes_with_flips_and_quarter_turns(roll_dir):
+    _negative_in(roll_dir, "rid-1-negative-01")
+    _negative_in(roll_dir, "rid-1-negative-02")
+    nid = "rid-1-negative-01"
+    append = repo.append_edit
+
+    append(roll_dir, nid, repo.ROTATE_OP, {"direction": "180"})
+    state = repo.net_edit_state(roll_dir, nid)
+    assert (state.quarter_turns, state.flipped) == (2, False)
+
+    # A flip mirrors the turn: -2 mod 4 is still 2.
+    append(roll_dir, nid, repo.FLIP_OP, {})
+    state = repo.net_edit_state(roll_dir, nid)
+    assert (state.quarter_turns, state.flipped) == (2, True)
+
+    # cw then a half turn nets to three quarter turns.
+    other = "rid-1-negative-02"
+    append(roll_dir, other, repo.ROTATE_OP, {"direction": "cw"})
+    append(roll_dir, other, repo.ROTATE_OP, {"direction": "180"})
+    assert repo.net_rotation_quarter_turns(roll_dir, other) == 3
+
+    # Two half turns make a full turn.
+    append(roll_dir, other, repo.ROTATE_OP, {"direction": "180"})
+    assert repo.net_rotation_quarter_turns(roll_dir, other) == 1
+    third = "rid-1-negative-03"
+    _negative_in(roll_dir, third)
+    append(roll_dir, third, repo.ROTATE_OP, {"direction": "180"})
+    append(roll_dir, third, repo.ROTATE_OP, {"direction": "180"})
+    assert repo.net_rotation_quarter_turns(roll_dir, third) == 0
+
+
 def test_net_rotation_ignores_unknown_ops_and_directions(roll_dir):
     _negative_in(roll_dir, "rid-1-negative-01")
     repo.append_edit(roll_dir, "rid-1-negative-01", "future_op", {"whatever": 1})

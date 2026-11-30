@@ -14,6 +14,8 @@ struct FilmstripView: View {
     let highlightLock: RollManifest.HighlightLock?
     let isSelected: (String) -> Bool
     let warningIDs: Set<String>
+    /// Negatives an edit in flight has not confirmed yet; their cells show a spinner.
+    var pendingIDs: Set<String> = []
     let onSelect: (String, _ additive: Bool, _ extendingRange: Bool) -> Void
 
     var body: some View {
@@ -25,7 +27,8 @@ struct FilmstripView: View {
                         cameraColor: cameraColor,
                         highlightLock: highlightLock,
                         isSelected: isSelected(negative.negativeID),
-                        hasWarning: warningIDs.contains(negative.negativeID)
+                        hasWarning: warningIDs.contains(negative.negativeID),
+                        isPending: pendingIDs.contains(negative.negativeID)
                     ) { additive, extendingRange in
                         onSelect(negative.negativeID, additive, extendingRange)
                     }
@@ -47,6 +50,7 @@ struct FilmstripCell: View {
     let highlightLock: RollManifest.HighlightLock?
     let isSelected: Bool
     let hasWarning: Bool
+    var isPending: Bool = false
     let onSelect: (_ additive: Bool, _ extendingRange: Bool) -> Void
 
     @Environment(\.displayScale) private var displayScale
@@ -75,6 +79,14 @@ struct FilmstripCell: View {
                         )
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 5))
+                .overlay {
+                    if isPending {
+                        ProgressView()
+                            .controlSize(.small)
+                            .padding(6)
+                            .background(.regularMaterial, in: Circle())
+                    }
+                }
                 .overlay(alignment: .topTrailing) {
                     if hasWarning {
                         Image(systemName: "exclamationmark.triangle.fill")
@@ -91,7 +103,7 @@ struct FilmstripCell: View {
             guard let previewPath = negative.previewPath else {
                 return
             }
-            thumbnail = await ThumbnailLoader.shared.thumbnail(
+            let next = await ThumbnailLoader.shared.thumbnail(
                 forPreview: URL(filePath: previewPath),
                 generation: EditModel.renderGeneration(
                     of: negative, cameraColor: cameraColor, highlightLock: highlightLock
@@ -99,6 +111,9 @@ struct FilmstripCell: View {
                 pointSize: Self.cellSize,
                 scale: displayScale
             )
+            // A superseded load must not overwrite the newer one's image.
+            guard !Task.isCancelled else { return }
+            thumbnail = next
         }
     }
 
@@ -186,14 +201,17 @@ struct PreviewImageView: View {
                 thumbnail = nil
                 guard previewURL != nil else { return }
                 isLoadingPreview = true
-                defer { isLoadingPreview = false }
+                defer { if !Task.isCancelled { isLoadingPreview = false } }
                 guard let url = previewURL else { return }
-                thumbnail = await ThumbnailLoader.shared.thumbnail(
+                let next = await ThumbnailLoader.shared.thumbnail(
                     forPreview: url,
                     generation: previewGeneration,
                     pointSize: CGSize(width: 1200, height: 1200),
                     scale: displayScale
                 )
+                // A superseded load must not overwrite the newer one's image.
+                guard !Task.isCancelled else { return }
+                thumbnail = next
             }
     }
 

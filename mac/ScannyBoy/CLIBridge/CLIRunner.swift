@@ -327,7 +327,7 @@ public struct CLICommand: Sendable, Hashable {
         CLICommand(arguments: ["metadata", "values", "--field", field])
     }
 
-    /// `scanny-boy edit rotate --roll DIR --negative ID [--negative ID ...] --direction cw|ccw`
+    /// `scanny-boy edit rotate --roll DIR --negative ID [--negative ID ...] --direction cw|ccw|180`
     ///
     /// Protocol version 5's nondestructive edit: appends one rotation op per
     /// selected negative's ordered ops log in the library database,
@@ -335,7 +335,7 @@ public struct CLICommand: Sendable, Hashable {
     /// published TIFFs. The whole selection is validated by the CLI before
     /// anything is recorded.
     public static func editRotate(
-        roll: URL, negatives: [String], clockwise: Bool
+        roll: URL, negatives: [String], direction: RotationDirection
     ) -> CLICommand {
         var arguments = [
             "edit", "rotate",
@@ -344,7 +344,7 @@ public struct CLICommand: Sendable, Hashable {
         for negative in negatives {
             arguments.append(contentsOf: ["--negative", negative])
         }
-        arguments.append(contentsOf: ["--direction", clockwise ? "cw" : "ccw"])
+        arguments.append(contentsOf: ["--direction", direction.cliValue])
         return CLICommand(arguments: arguments)
     }
 

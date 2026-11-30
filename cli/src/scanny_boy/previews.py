@@ -51,6 +51,7 @@ import math
 import os
 import struct
 import sys
+import tempfile
 import threading
 import time
 from collections import OrderedDict
@@ -101,6 +102,29 @@ _DISPLAY_IMAGE_CACHE_BYTES = 0
 _DISPLAY_IMAGE_CACHE_LOCK = threading.Lock()
 
 REGION_RAW_MAGIC = b"SB01"
+
+
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    """Write `data` to `path` so a concurrent reader (the Swift app) sees
+    either the old file or the whole new one, never a truncated middle.
+    The bytes go to a sibling temp file in the same directory, which is
+    then renamed over `path` with `os.replace` (atomic on one filesystem)."""
+    fd, tmp_name = tempfile.mkstemp(
+        dir=path.parent, prefix=f".{path.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+        # mkstemp creates 0600; match what a plain write_bytes would leave.
+        os.chmod(tmp_name, 0o644)
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except FileNotFoundError:
+            pass
+        raise
 
 
 def _display_pixel_cache_key(
@@ -430,7 +454,7 @@ def _encode_display_png(
     ok, png = cv2.imencode(".png", cv2.cvtColor(encoded, cv2.COLOR_RGB2BGR))
     if not ok:
         raise ValueError(f"could not encode preview {destination}")
-    destination.write_bytes(png.tobytes())
+    _atomic_write_bytes(destination, png.tobytes())
 
 
 def _encode_display_raw(
@@ -455,7 +479,7 @@ def _encode_display_raw(
     rgba = np.dstack([encoded, np.full((height, width, 1), 255, dtype=np.uint8)])
     destination.parent.mkdir(parents=True, exist_ok=True)
     header = REGION_RAW_MAGIC + struct.pack("<II", width, height)
-    destination.write_bytes(header + rgba.astype(np.uint8).tobytes())
+    _atomic_write_bytes(destination, header + rgba.astype(np.uint8).tobytes())
 
 
 def _encode_display_region(
@@ -1105,21 +1129,21 @@ def render_preview(
 
 def transform_preview(current_path: Path, op: str) -> Path:
     """One lossless transform of the cached preview, in place: `op` is one
-    of `"cw"`, `"ccw"`, or `"flip"` — the op just appended to the log,
-    applied to pixels that already reflect every earlier one."""
+    of `"cw"`, `"ccw"`, `"180"`, or `"flip"` — the op just appended to the
+    log, applied to pixels that already reflect every earlier one."""
     image = cv2.imread(str(current_path), cv2.IMREAD_UNCHANGED)
     if image is None:
         raise ValueError(f"could not read preview {current_path}")
     # cv2 is BGR but a transpose or mirror is channel-agnostic.
-    # np.rot90 turns counter-clockwise, so cw is k=3.
+    # np.rot90 turns counter-clockwise, so cw is k=3 and a half turn k=2.
     if op == "flip":
         transformed = np.ascontiguousarray(image[:, ::-1])
     else:
-        transformed = np.rot90(image, k=3 if op == "cw" else 1)
+        transformed = np.rot90(image, k={"cw": 3, "180": 2}.get(op, 1))
     ok, encoded = cv2.imencode(".png", transformed)
     if not ok:
         raise ValueError(f"could not encode preview {current_path}")
-    current_path.write_bytes(encoded.tobytes())
+    _atomic_write_bytes(current_path, encoded.tobytes())
     return current_path
 
 
@@ -1526,7 +1550,7 @@ def render_region(
 # lossless-geometry only; scratches and deband change pixels the same way.
 # The crop op joins too — its
 # window changes which pixels exist, and a tilted window is a warp.
-PREVIEW_OPS = {"cw", "ccw", "flip"}
+PREVIEW_OPS = {"cw", "ccw", "180", "flip"}
 _STATE_PREVIEW_OPS = {
     repo.TONE_OP,
     repo.COLOR_OP,

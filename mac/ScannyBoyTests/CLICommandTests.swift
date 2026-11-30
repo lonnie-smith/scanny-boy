@@ -309,7 +309,7 @@ struct CLICommandTests {
         let command = CLICommand.editRotate(
             roll: Self.out,
             negatives: ["neg-01", "neg-02"],
-            clockwise: false
+            direction: .counterClockwise
         )
         #expect(
             command.arguments == [
@@ -320,6 +320,19 @@ struct CLICommandTests {
                 "--direction", "ccw",
             ]
         )
+    }
+
+    @Test("edit rotate maps each direction to its --direction token")
+    func editRotateDirectionTokens() {
+        func direction(_ value: RotationDirection) -> String? {
+            let arguments = CLICommand.editRotate(
+                roll: Self.out, negatives: ["neg-01"], direction: value
+            ).arguments
+            return arguments.last
+        }
+        #expect(direction(.clockwise) == "cw")
+        #expect(direction(.counterClockwise) == "ccw")
+        #expect(direction(.halfTurn) == "180")
     }
 
     @Test("edit flip repeats --negative for each selected frame")

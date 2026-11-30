@@ -142,13 +142,13 @@ struct ContentView: View {
             NotificationCenter.default.publisher(for: .scannyBoyRotateCounterClockwise)
         ) { _ in
             guard keyboard.canRotate else { return }
-            Task { await edit.rotate(edit.selectionTargets, clockwise: false) }
+            Task { await edit.rotate(edit.selectionTargets, direction: .counterClockwise) }
         }
         .onReceive(
             NotificationCenter.default.publisher(for: .scannyBoyRotateClockwise)
         ) { _ in
             guard keyboard.canRotate else { return }
-            Task { await edit.rotate(edit.selectionTargets, clockwise: true) }
+            Task { await edit.rotate(edit.selectionTargets, direction: .clockwise) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .scannyBoyToggleZoom)) { _ in
             guard keyboard.canZoom else { return }
@@ -329,6 +329,15 @@ struct ContentView: View {
             } else {
                 stage
             }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            StatusBar(activity: activity)
+        }
+        // Attached to the workspace rather than the split view, whose
+        // modifier chain is already at the type checker's limit.
+        .onReceive(NotificationCenter.default.publisher(for: .scannyBoyRotateHalfTurn)) { _ in
+            guard keyboard.canRotate else { return }
+            Task { await edit.rotate(edit.selectionTargets, direction: .halfTurn) }
         }
         .navigationTitle("Scanny Boy")
         .navigationSubtitle(selectedRollName)

@@ -218,3 +218,16 @@ extension RollManifest.Negative {
         )
     }
 }
+
+extension ColorAdjustment {
+    /// A deterministic cache-generation token (see `ToneAdjustment.cacheTerm`).
+    var cacheTerm: String {
+        [
+            warmth, tint, curveRed25, curveRed50, curveRed75, curveGreen25, curveGreen50,
+            curveGreen75, curveBlue25, curveBlue50, curveBlue75, castRemoval,
+            castRemovalHighlights, dyeSeparation, separationDamping,
+        ]
+        .map { String(format: "%.6g", $0) }
+        .joined(separator: ",")
+    }
+}

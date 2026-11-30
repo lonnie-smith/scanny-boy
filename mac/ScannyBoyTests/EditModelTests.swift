@@ -318,9 +318,9 @@ struct EditModelTests {
         let marker = directory.appending(path: "deleted").path
         let script = """
             if [ "$1" = "edit" ] && [ "$2" = "delete" ]; then
-              echo '{"protocol_version":31,"event":"started","command":"edit delete"}'
-              echo '{"protocol_version":31,"event":"negative_deleted","negative_id":"\(deletedID)","output":"\(deletedID).tif"}'
-              echo '{"protocol_version":31,"event":"finished","status":"success","exit_status":0}'
+              echo '{"protocol_version":32,"event":"started","command":"edit delete"}'
+              echo '{"protocol_version":32,"event":"negative_deleted","negative_id":"\(deletedID)","output":"\(deletedID).tif"}'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
             else
               if [ -f '\(marker)' ]; then
                 echo '\(fresh)'
@@ -390,9 +390,9 @@ struct EditModelTests {
         ])
         let script = """
             if [ "$1" = "edit" ]; then
-              echo '{"protocol_version":31,"event":"started","command":"edit delete"}'
-              echo '{"protocol_version":31,"event":"error","code":"ROLL_NOT_FOUND","message":"gone"}'
-              echo '{"protocol_version":31,"event":"finished","status":"failed","exit_status":1}'
+              echo '{"protocol_version":32,"event":"started","command":"edit delete"}'
+              echo '{"protocol_version":32,"event":"error","code":"ROLL_NOT_FOUND","message":"gone"}'
+              echo '{"protocol_version":32,"event":"finished","status":"failed","exit_status":1}'
             else
               echo '\(alone)'
             fi
@@ -507,11 +507,11 @@ struct EditModelTests {
     /// batch reached the CLI), and whose `roll info` flips to a rotated
     /// manifest after the first edit.
     private static func batchRotateRunner(
-        _ directory: URL, negativeIDs: [String]
+        _ directory: URL, negativeIDs: [String], delay: Double = 0
     ) throws -> CLIRunner {
         let events = negativeIDs.map { id in
             """
-            {"protocol_version":31,"event":"edit_recorded","negative_id":"\(id)",\
+            {"protocol_version":32,"event":"edit_recorded","negative_id":"\(id)",\
             "edit":{"id":1,"negative_id":"\(id)","position":1,"op":"rotate",\
             "params":{"direction":"cw"},"created_at":"2026-09-01T00:00:00Z"},\
             "rotation_quarter_turns":1,"flipped_horizontally":false,"preview_path":null}
@@ -530,11 +530,12 @@ struct EditModelTests {
         let marker = directory.appending(path: "rotated").path
         let script = """
             if [ "$1" = "edit" ]; then
-              echo '{"protocol_version":31,"event":"started","command":"edit rotate"}'
+              echo '{"protocol_version":32,"event":"started","command":"edit rotate"}'
               for event in \(events.map { "'\($0)'" }.joined(separator: " ")); do
+                sleep \(delay)
                 echo "$event"
               done
-              echo '{"protocol_version":31,"event":"finished","status":"success","exit_status":0}'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
             else
               if [ -f '\(marker)' ]; then
                 echo '\(rotated)'
@@ -560,7 +561,7 @@ struct EditModelTests {
         model.select("n1")
         model.select("n3", additive: true)
 
-        await model.rotate(model.selectionTargets, clockwise: true)
+        await model.rotate(model.selectionTargets, direction: .clockwise)
         await model.waitForPendingFetch()
 
         // The refresh reconciled both negatives to one cw turn.
@@ -579,7 +580,7 @@ struct EditModelTests {
         let paramsJSON = toneParamsJSON(from: adjustment)
         let events = negativeIDs.map { id in
             """
-            {"protocol_version":31,"event":"edit_recorded","negative_id":"\(id)",\
+            {"protocol_version":32,"event":"edit_recorded","negative_id":"\(id)",\
             "edit":{"id":1,"negative_id":"\(id)","position":1,"op":"tone",\
             "params":{\(paramsJSON)},"created_at":"2026-09-01T00:00:00Z"},\
             "rotation_quarter_turns":0,"flipped_horizontally":false,"preview_path":null}
@@ -598,11 +599,11 @@ struct EditModelTests {
         let marker = directory.appending(path: "toned").path
         let script = """
             if [ "$1" = "edit" ]; then
-              echo '{"protocol_version":31,"event":"started","command":"edit tone"}'
+              echo '{"protocol_version":32,"event":"started","command":"edit tone"}'
               for event in \(events.map { "'\($0)'" }.joined(separator: " ")); do
                 echo "$event"
               done
-              echo '{"protocol_version":31,"event":"finished","status":"success","exit_status":0}'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
             else
               if [ -f '\(marker)' ]; then
                 echo '\(toned)'
@@ -656,7 +657,7 @@ struct EditModelTests {
         await model.waitForPendingFetch()
 
         #expect(model.visibleNegatives[0].toneSnapGamma == nil)
-        let defaultTone = String(ToneAdjustment.neutral.hashValue)
+        let defaultTone = ToneAdjustment.neutral.cacheTerm
         #expect(
             EditModel.renderGeneration(of: model.visibleNegatives[0])
                 .contains("#\(defaultTone)#neutral#")
@@ -680,7 +681,7 @@ struct EditModelTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let event =
             """
-            {"protocol_version":31,"event":"edit_recorded","negative_id":"n1",\
+            {"protocol_version":32,"event":"edit_recorded","negative_id":"n1",\
             "edit":{"id":2,"negative_id":"n1","position":2,"op":"rotate",\
             "params":{"direction":"cw"},"created_at":"2026-09-01T00:00:01Z"},\
             "rotation_quarter_turns":1,"flipped_horizontally":false,"preview_path":null}
@@ -694,9 +695,9 @@ struct EditModelTests {
         let marker = directory.appending(path: "rotated").path
         let script = """
             if [ "$1" = "edit" ] && [ "$2" = "rotate" ]; then
-              echo '{"protocol_version":31,"event":"started","command":"edit rotate"}'
+              echo '{"protocol_version":32,"event":"started","command":"edit rotate"}'
               echo '\(event)'
-              echo '{"protocol_version":31,"event":"finished","status":"success","exit_status":0}'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
             else
               if [ -f '\(marker)' ]; then
                 echo '\(rotated)'
@@ -709,11 +710,257 @@ struct EditModelTests {
         let executable = try TestSupport.writeTestExecutable(script, in: directory)
         let model = try await Self.multiSelectModel(CLIRunner(executable: executable))
 
-        await model.rotate(model.selectionTargets, clockwise: true)
+        await model.rotate(model.selectionTargets, direction: .clockwise)
         await model.waitForPendingFetch()
 
         #expect(model.visibleNegatives[0].rotationQuarterTurns == 1)
         #expect(model.visibleNegatives[0].toneSnapGamma == 0.2)
+    }
+
+    /// Polls (up to five seconds) until `condition` holds, so timing-sensitive
+    /// tests do not depend on how loaded the machine is.
+    private static func waitUntil(_ condition: @MainActor () -> Bool) async throws {
+        for _ in 0..<250 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    @Test("A multi-negative rotate reports progress and pending negatives, then clears them")
+    func testRotateReportsProgress() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "scanny-boy-tests", directoryHint: .isDirectory)
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let runner = try Self.batchRotateRunner(
+            directory, negativeIDs: ["n1", "n2", "n3"], delay: 1.0
+        )
+        let model = try await Self.multiSelectModel(runner)
+        model.selectAll()
+
+        let task = Task { await model.rotate(model.selectionTargets, direction: .halfTurn) }
+        try await Self.waitUntil { model.isWriting }
+        #expect(model.progress?.title == "Rotating 3 negatives…")
+        #expect(model.progress?.total == 3)
+        #expect(model.progress?.completed == 0)
+        #expect(model.pendingNegativeIDs == ["n1", "n2", "n3"])
+
+        // After the first confirmation one negative is done and no longer pending.
+        try await Self.waitUntil { model.progress?.completed == 1 }
+        #expect(model.progress?.completed == 1)
+        #expect(model.pendingNegativeIDs == ["n2", "n3"])
+
+        await task.value
+        #expect(model.progress == nil)
+        #expect(model.pendingNegativeIDs.isEmpty)
+        #expect(!model.isWriting)
+    }
+
+    @Test("A tone commit scheduled during a rotate waits for it instead of being dropped")
+    func testToneDuringRotateIsAppliedAfterwards() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "scanny-boy-tests", directoryHint: .isDirectory)
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let log = directory.appending(path: "order.log").path
+        let toneEvent =
+            """
+            {"protocol_version":32,"event":"edit_recorded","negative_id":"n1",\
+            "edit":{"id":2,"negative_id":"n1","position":2,"op":"tone",\
+            "params":{"snap_gamma":0.2,"density":1,"shadow_density":0,"highlight_density":0},\
+            "created_at":"2026-09-01T00:00:00Z"},\
+            "rotation_quarter_turns":2,"flipped_horizontally":false,"preview_path":null}
+            """
+        let rotateEvent =
+            """
+            {"protocol_version":32,"event":"edit_recorded","negative_id":"n1",\
+            "edit":{"id":1,"negative_id":"n1","position":1,"op":"rotate",\
+            "params":{"direction":"180"},"created_at":"2026-09-01T00:00:00Z"},\
+            "rotation_quarter_turns":2,"flipped_horizontally":false,"preview_path":null}
+            """
+        let initial = Self.rollInfoEvent(negatives: [
+            Self.negativeJSON(negativeID: "n1", sequence: 1, intended: nil, applied: nil),
+        ])
+        let final = Self.rollInfoEvent(negatives: [
+            Self.negativeJSON(
+                negativeID: "n1", sequence: 1, intended: nil, applied: nil,
+                rotation: 2, toneSnapGamma: 0.2, toneDensity: 1
+            ),
+        ])
+        let marker = directory.appending(path: "done").path
+        let script = """
+            if [ "$1" = "edit" ] && [ "$2" = "rotate" ]; then
+              echo '{"protocol_version":32,"event":"started","command":"edit rotate"}'
+              sleep 1
+              echo rotate >> '\(log)'
+              echo '\(rotateEvent)'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
+            elif [ "$1" = "edit" ] && [ "$2" = "tone" ]; then
+              echo '{"protocol_version":32,"event":"started","command":"edit tone"}'
+              echo tone >> '\(log)'
+              : > '\(marker)'
+              echo '\(toneEvent)'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
+            elif [ "$1" = "edit" ]; then
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
+            elif [ -f '\(marker)' ]; then
+              echo '\(final)'
+            else
+              echo '\(initial)'
+            fi
+            """
+        let executable = try TestSupport.writeTestExecutable(script, in: directory)
+        let model = try await Self.multiSelectModel(CLIRunner(executable: executable))
+        let targets = model.selectionTargets
+
+        let rotate = Task { await model.rotate(targets, direction: .halfTurn) }
+        try await Self.waitUntil { model.isRotating }
+        await model.setTone(
+            targets,
+            adjustment: ToneAdjustment(
+                snapGamma: 0.2, density: 1, shadowDensity: 0, highlightDensity: 0
+            )
+        )
+        await rotate.value
+        await model.waitForPendingFetch()
+
+        let order = try String(contentsOfFile: log, encoding: .utf8)
+            .split(separator: "\n").map(String.init)
+        #expect(order == ["rotate", "tone"])
+        #expect(model.visibleNegatives[0].toneSnapGamma == 0.2)
+        #expect(model.visibleNegatives[0].rotationQuarterTurns == 2)
+    }
+
+    @Test("A roll fetch that started before a local edit does not overwrite it")
+    func testStaleRollFetchDoesNotOverwriteNewerEdit() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "scanny-boy-tests", directoryHint: .isDirectory)
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let toneEvent =
+            """
+            {"protocol_version":32,"event":"edit_recorded","negative_id":"n1",\
+            "edit":{"id":1,"negative_id":"n1","position":1,"op":"tone",\
+            "params":{"snap_gamma":0.2,"density":1,"shadow_density":0,"highlight_density":0},\
+            "created_at":"2026-09-01T00:00:00Z"},\
+            "rotation_quarter_turns":0,"flipped_horizontally":false,"preview_path":null}
+            """
+        let initial = Self.rollInfoEvent(negatives: [
+            Self.negativeJSON(negativeID: "n1", sequence: 1, intended: nil, applied: nil),
+        ])
+        let toned = Self.rollInfoEvent(negatives: [
+            Self.negativeJSON(
+                negativeID: "n1", sequence: 1, intended: nil, applied: nil,
+                toneSnapGamma: 0.2, toneDensity: 1
+            ),
+        ])
+        let marker = directory.appending(path: "toned").path
+        let seen = directory.appending(path: "seen").path
+        // The first `roll info` answers at once. A later one that starts
+        // before the tone edit is recorded is slow and answers with the old
+        // state — the stale read the model must not apply.
+        let script = """
+            if [ "$1" = "edit" ]; then
+              echo '{"protocol_version":32,"event":"started","command":"edit tone"}'
+              : > '\(marker)'
+              echo '\(toneEvent)'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
+            elif [ -f '\(marker)' ]; then
+              echo '\(toned)'
+            elif [ -f '\(seen)' ]; then
+              sleep 0.6
+              echo '\(initial)'
+            else
+              : > '\(seen)'
+              echo '\(initial)'
+            fi
+            """
+        let executable = try TestSupport.writeTestExecutable(script, in: directory)
+        let model = try await Self.multiSelectModel(CLIRunner(executable: executable))
+        let targets = model.selectionTargets
+
+        model.refresh()
+        try await Task.sleep(for: .milliseconds(200))
+        await model.setTone(
+            targets,
+            adjustment: ToneAdjustment(
+                snapGamma: 0.2, density: 1, shadowDensity: 0, highlightDensity: 0
+            )
+        )
+        await model.waitForPendingFetch()
+
+        #expect(model.visibleNegatives[0].toneSnapGamma == 0.2)
+    }
+
+    @Test("AppActivity reports an edit in flight as busy, with status text and progress")
+    func testAppActivityReflectsEditWriting() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "scanny-boy-tests", directoryHint: .isDirectory)
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let runner = try Self.batchRotateRunner(
+            directory, negativeIDs: ["n1", "n2"], delay: 0.6
+        )
+        let model = try await Self.multiSelectModel(runner)
+        model.selectAll()
+        let activity = AppActivity(
+            run: RunModel(runner: runner),
+            edit: model,
+            export: ExportModel(runner: runner),
+            rig: RigModel(runner: runner),
+            configuration: ConfigurationModel(
+                runner: runner,
+                defaults: UserDefaults(suiteName: "scanny-boy-tests-\(UUID().uuidString)")!
+            ),
+            capture: CaptureSessionModel(runner: runner, camera: FakeTetherCamera()),
+            stitchQueue: StitchQueueModel(runner: runner)
+        )
+        #expect(!activity.isBusy)
+        #expect(activity.statusText == nil)
+
+        let task = Task { await model.rotate(model.selectionTargets, direction: .clockwise) }
+        try await Self.waitUntil { model.isWriting }
+        #expect(activity.isBusy)
+        #expect(activity.isBusyIgnoringSliderCommits)
+        #expect(activity.statusText == "Rotating 2 negatives…")
+        #expect(activity.statusProgress?.total == 2)
+        await task.value
+        #expect(!activity.isBusy)
+        #expect(activity.statusText == nil)
+    }
+
+    @Test("The render generation differs when only the crop origin differs")
+    func testRenderGenerationCarriesCropOrigin() {
+        var left = Self.multiNegative(id: "n1", toneSnapGamma: nil)
+        var right = left
+        left.crop = CropState(
+            width: 50, height: 24, tiltDegrees: 0, preset: nil,
+            x: 0, y: 0, canvasWidth: 100, canvasHeight: 80
+        )
+        right.crop = CropState(
+            width: 50, height: 24, tiltDegrees: 0, preset: nil,
+            x: 10, y: 0, canvasWidth: 100, canvasHeight: 80
+        )
+
+        #expect(EditModel.renderGeneration(of: left) != EditModel.renderGeneration(of: right))
+        #expect(
+            EditModel.negativeViewGeneration(of: left)
+                != EditModel.negativeViewGeneration(of: right)
+        )
+    }
+
+    @Test("The render generation is deterministic, not built from per-process hashes")
+    func testRenderGenerationIsDeterministic() {
+        #expect(ToneAdjustment.neutral.cacheTerm == "0.15,1,0,0")
+        #expect(ColorAdjustment.neutral.cacheTerm == ColorAdjustment.neutral.cacheTerm)
+        let toned = Self.multiNegative(id: "n1", toneSnapGamma: 0.2)
+        #expect(
+            EditModel.renderGeneration(of: toned).contains("#0.2,1,0,0#neutral#")
+        )
     }
 
     @Test("The render generation token carries the tone state")
@@ -724,7 +971,7 @@ struct EditModelTests {
 
         #expect(EditModel.renderGeneration(of: flat) != EditModel.renderGeneration(of: toned))
         #expect(EditModel.renderGeneration(of: toned) != EditModel.renderGeneration(of: other))
-        let defaultTone = String(ToneAdjustment.neutral.hashValue)
+        let defaultTone = ToneAdjustment.neutral.cacheTerm
         #expect(
             EditModel.renderGeneration(of: flat).contains("#\(defaultTone)#neutral#")
         )
@@ -874,9 +1121,9 @@ struct EditModelTests {
                 if [ "$prev" = "--output" ]; then out="$a"; fi
                 prev="$a"
               done
-              echo '{"protocol_version":31,"event":"started","command":"edit render-preview"}'
-              echo '{"protocol_version":31,"event":"preview_rendered","negative_id":"n1","path":"x","width":2,"height":2}'
-              echo '{"protocol_version":31,"event":"finished","status":"success","exit_status":0}'
+              echo '{"protocol_version":32,"event":"started","command":"edit render-preview"}'
+              echo '{"protocol_version":32,"event":"preview_rendered","negative_id":"n1","path":"x","width":2,"height":2}'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
               mkdir -p "$(dirname "$out")"
               printf 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==' | base64 -D > "$out"
             else
@@ -1030,9 +1277,9 @@ struct EditModelTests {
                 if [ "$prev" = "--output" ]; then out="$a"; fi
                 prev="$a"
               done
-              echo '{"protocol_version":31,"event":"started","command":"edit render-region"}'
-              echo '{"protocol_version":31,"event":"region_rendered","negative_id":"n1","path":"x","x":0,"y":0,"width":4,"height":4}'
-              echo '{"protocol_version":31,"event":"finished","status":"success","exit_status":0}'
+              echo '{"protocol_version":32,"event":"started","command":"edit render-region"}'
+              echo '{"protocol_version":32,"event":"region_rendered","negative_id":"n1","path":"x","x":0,"y":0,"width":4,"height":4}'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
               mkdir -p "$(dirname "$out")"
               legacy="${out%.rgba}.png"
               printf 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==' | base64 -D > "$legacy"
@@ -1146,14 +1393,14 @@ struct EditModelTests {
               done
               count=$(cat '\(counter.path)' 2>/dev/null || echo 0)
               echo $((count + 1)) > '\(counter.path)'
-              echo '{"protocol_version":31,"event":"started","command":"edit tone"}'
-              echo '{"protocol_version":31,"event":"edit_recorded","negative_id":"n1",\
+              echo '{"protocol_version":32,"event":"started","command":"edit tone"}'
+              echo '{"protocol_version":32,"event":"edit_recorded","negative_id":"n1",\
             "edit":{"id":1,"negative_id":"n1","position":1,"op":"tone",\
             "params":{"snap_gamma":'"$snap"',"density":1,"shadow_density":0,\
             "highlight_density":0},\
             "created_at":"2026-09-01T00:00:00Z"},\
             "rotation_quarter_turns":0,"flipped_horizontally":false,"preview_path":null}'
-              echo '{"protocol_version":31,"event":"finished","status":"success","exit_status":0}'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
             else
               echo '\(initial)'
             fi
@@ -1181,15 +1428,15 @@ struct EditModelTests {
               done
               count=$(cat '\(counter.path)' 2>/dev/null || echo 0)
               echo $((count + 1)) > '\(counter.path)'
-              echo '{"protocol_version":31,"event":"started","command":"edit tone"}'
+              echo '{"protocol_version":32,"event":"started","command":"edit tone"}'
               sleep 0.2
-              echo '{"protocol_version":31,"event":"edit_recorded","negative_id":"n1",\
+              echo '{"protocol_version":32,"event":"edit_recorded","negative_id":"n1",\
             "edit":{"id":1,"negative_id":"n1","position":1,"op":"tone",\
             "params":{"snap_gamma":'"$snap"',"density":1,"shadow_density":0,\
             "highlight_density":0},\
             "created_at":"2026-09-01T00:00:00Z"},\
             "rotation_quarter_turns":0,"flipped_horizontally":false,"preview_path":null}'
-              echo '{"protocol_version":31,"event":"finished","status":"success","exit_status":0}'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
             else
               echo '\(initial)'
             fi
@@ -1275,14 +1522,14 @@ struct EditModelTests {
         let marker = directory.appending(path: "reviewed").path
         let script = """
             if [ "$1" = "edit" ] && [ "$2" = "list-spots" ]; then
-              echo '{"protocol_version":31,"event":"started","command":"edit list-spots"}'
+              echo '{"protocol_version":32,"event":"started","command":"edit list-spots"}'
               echo '\(Self.spotsEvent(spots: initialSpots, repair: false, preview: nil))'
-              echo '{"protocol_version":31,"event":"finished","status":"success","exit_status":0}'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
             elif [ "$1" = "edit" ] && [ "$2" = "spots" ]; then
-              echo '{"protocol_version":31,"event":"started","command":"edit spots"}'
+              echo '{"protocol_version":32,"event":"started","command":"edit spots"}'
               : > '\(marker)'
               echo '\(Self.spotsEvent(spots: initialSpots, repair: false, preview: "/tmp/preview.png"))'
-              echo '{"protocol_version":31,"event":"finished","status":"success","exit_status":0}'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
             else
               if [ -f '\(marker)' ]; then
                 echo '\(reviewed)'
@@ -1298,7 +1545,7 @@ struct EditModelTests {
     private static func spotsEvent(spots: String, repair: Bool, preview: String?) -> String {
         let previewJSON = preview.map { "\"\($0)\"" } ?? "null"
         return """
-            {"protocol_version":31,"event":"spots_reported","negative_id":"n1",\
+            {"protocol_version":32,"event":"spots_reported","negative_id":"n1",\
             "detector_version":1,"sensitivity":0.5,"repair":\(repair),\
             "spots":\(spots),"found":2,"preview_path":\(previewJSON)}
             """
@@ -1346,9 +1593,9 @@ struct EditModelTests {
         ])
         let script = """
             if [ "$1" = "edit" ] && [ "$2" = "spots" ]; then
-              echo '{"protocol_version":31,"event":"started","command":"edit spots"}'
+              echo '{"protocol_version":32,"event":"started","command":"edit spots"}'
               echo '\(Self.spotsEvent(spots: rejectedJSON, repair: false, preview: nil))'
-              echo '{"protocol_version":31,"event":"finished","status":"success","exit_status":0}'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
             else
               echo '\(initial)'
             fi
@@ -1413,9 +1660,9 @@ struct EditModelTests {
         ])
         let script = """
             if [ "$1" = "edit" ] && [ "$2" = "spots" ]; then
-              echo '{"protocol_version":31,"event":"started","command":"edit spots"}'
+              echo '{"protocol_version":32,"event":"started","command":"edit spots"}'
               echo '\(Self.spotsEvent(spots: Self.twoSpotsJSON, repair: true, preview: nil))'
-              echo '{"protocol_version":31,"event":"finished","status":"success","exit_status":0}'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
             else
               echo '\(initial)'
             fi
@@ -1465,14 +1712,14 @@ struct EditModelTests {
         let marker = directory.appending(path: "cropped").path
         let script = """
             if [ "$1" = "edit" ] && [ "$2" = "crop" ]; then
-              echo '{"protocol_version":31,"event":"started","command":"edit crop"}'
+              echo '{"protocol_version":32,"event":"started","command":"edit crop"}'
               : > '\(marker)'
-              echo '{"protocol_version":31,"event":"edit_recorded","negative_id":"n1",\
+              echo '{"protocol_version":32,"event":"edit_recorded","negative_id":"n1",\
             "edit":{"id":1,"negative_id":"n1","position":1,"op":"crop","params":{"x":10},\
             "created_at":"2026-09-01T00:00:00Z"},\
             "rotation_quarter_turns":0,"flipped_horizontally":false,\
             "crop":\(cropReport),"preview_path":"/tmp/preview.png"}'
-              echo '{"protocol_version":31,"event":"finished","status":"success","exit_status":0}'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
             else
               if [ -f '\(marker)' ]; then
                 echo '\(cropped)'
@@ -1530,13 +1777,13 @@ struct EditModelTests {
         let script = """
             if [ "$1" = "edit" ] && [ "$2" = "suggest-crop" ]; then
               echo "$@" >> '\(log.path)'
-              echo '{"protocol_version":31,"event":"started","command":"edit suggest-crop"}'
+              echo '{"protocol_version":32,"event":"started","command":"edit suggest-crop"}'
               echo '\(suggestion)'
-              echo '{"protocol_version":31,"event":"finished","status":"success","exit_status":0}'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
             elif [ "$1" = "edit" ] && [ "$2" = "crop" ]; then
               echo "$@" >> '\(log.path)'
-              echo '{"protocol_version":31,"event":"started","command":"edit crop"}'
-              echo '{"protocol_version":31,"event":"finished","status":"success","exit_status":0}'
+              echo '{"protocol_version":32,"event":"started","command":"edit crop"}'
+              echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
             else
               echo '\(initial)'
             fi
@@ -1554,7 +1801,7 @@ struct EditModelTests {
     }
 
     private static let rectSuggestion = """
-        {"protocol_version":31,"event":"crop_suggested","negative_id":"n1",\
+        {"protocol_version":32,"event":"crop_suggested","negative_id":"n1",\
         "rect":{"x":10,"y":8,"width":300,"height":200},\
         "canvas_width":400,"canvas_height":300,"preset":"645","refused":null}
         """
@@ -1590,7 +1837,7 @@ struct EditModelTests {
         let directory = try Self.tempDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let refusal = """
-            {"protocol_version":31,"event":"crop_suggested","negative_id":"n1","rect":null,\
+            {"protocol_version":32,"event":"crop_suggested","negative_id":"n1","rect":null,\
             "canvas_width":400,"canvas_height":300,"preset":null,"refused":"ragged"}
             """
         let (runner, log) = try Self.autoCropRunner(directory, suggestion: refusal)
@@ -1744,25 +1991,25 @@ struct EditModelTests {
         let outcome: String
         if let failure {
             outcome = """
-                echo '{"protocol_version":31,"event":"error","code":"INVALID_EDIT","message":"\(failure)"}'
-                echo '{"protocol_version":31,"event":"finished","status":"failure","exit_status":1}'
+                echo '{"protocol_version":32,"event":"error","code":"INVALID_EDIT","message":"\(failure)"}'
+                echo '{"protocol_version":32,"event":"finished","status":"failure","exit_status":1}'
                 """
         } else {
             outcome = """
-                echo '{"protocol_version":31,"event":"edit_recorded","negative_id":"n1",\
+                echo '{"protocol_version":32,"event":"edit_recorded","negative_id":"n1",\
                 "edit":{"id":1,"negative_id":"n1","position":1,"op":"deband","params":{},\
                 "created_at":"2026-09-01T00:00:00Z"},\
                 "rotation_quarter_turns":1,"flipped_horizontally":false,\
                 "crop":null,"deband":'"$(cat '\(reportFile.path)')"',\
                 "preview_path":"/tmp/preview.png"}'
-                echo '{"protocol_version":31,"event":"finished","status":"success","exit_status":0}'
+                echo '{"protocol_version":32,"event":"finished","status":"success","exit_status":0}'
                 """
         }
         let script = """
             if [ "$1" = "edit" ] && [ "$2" = "deband" ]; then
               echo "$@" >> '\(log.path)'
               sleep \(delay)
-              echo '{"protocol_version":31,"event":"started","command":"edit deband"}'
+              echo '{"protocol_version":32,"event":"started","command":"edit deband"}'
               \(outcome)
             else
               echo '\(initial)'
@@ -1938,7 +2185,7 @@ struct EditModelTests {
         // Refused while one is in flight — and so are the other ops-log
         // writers that would race it.
         await model.setDebandStrength(anchor, 0.5)
-        await model.rotate([anchor], clockwise: true)
+        await model.rotate([anchor], direction: .clockwise)
         await first.value
 
         #expect(model.isDebanding == false)

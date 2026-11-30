@@ -99,7 +99,9 @@ public struct CLIEvent: Sendable, Hashable {
     /// to `export`: the stitched-negative export (not inverted, orange mask
     /// intact, only geometry and crop applied, named `<stem>-negative`) and
     /// a 16-bit TIFF alternative to JPEG XL. No new events.
-    public static let supportedProtocolVersion = 31
+    ///
+    /// Protocol 32 adds `edit rotate --direction 180` (one half-turn op). No new events.
+    public static let supportedProtocolVersion = 32
 
     public let protocolVersion: Int
     public let kind: Kind

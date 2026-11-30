@@ -542,8 +542,9 @@ def build_parser() -> argparse.ArgumentParser:
     edit_rotate.add_argument(
         "--direction",
         required=True,
-        choices=["cw", "ccw"],
-        help="cw rotates the image 90 degrees clockwise, ccw counter-clockwise",
+        choices=["cw", "ccw", "180"],
+        help="cw rotates the image 90 degrees clockwise, ccw counter-clockwise, "
+        "180 a half turn (recorded as one op)",
     )
 
     edit_flip = edit_subparsers.add_parser(

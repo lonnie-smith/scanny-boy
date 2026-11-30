@@ -48,3 +48,14 @@ extension RollManifest.Negative {
         )
     }
 }
+
+extension ToneAdjustment {
+    /// A deterministic cache-generation token. `hashValue` is seeded per
+    /// process, so keys built from it never matched across launches and the
+    /// on-disk preview cache was cold every time.
+    var cacheTerm: String {
+        [snapGamma, density, shadowDensity, highlightDensity]
+            .map { String(format: "%.6g", $0) }
+            .joined(separator: ",")
+    }
+}
