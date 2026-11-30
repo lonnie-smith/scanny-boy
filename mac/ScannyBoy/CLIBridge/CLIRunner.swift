@@ -220,7 +220,8 @@ public struct CLICommand: Sendable, Hashable {
         down: Int = 1,
         jobs: Int? = nil,
         overwrite: Bool = false,
-        rig: String? = nil
+        rig: String? = nil,
+        roll: URL? = nil
     ) -> CLICommand {
         var arguments = ["prepare", "--input", input.path]
         arguments.append("--files")
@@ -235,6 +236,10 @@ public struct CLICommand: Sendable, Hashable {
         }
         if let rig {
             arguments.append(contentsOf: ["--rig", rig])
+        }
+        // The roll's flat-field reference; `prepare` only reads it.
+        if let roll {
+            arguments.append(contentsOf: ["--roll", roll.path])
         }
         return CLICommand(arguments: arguments)
     }

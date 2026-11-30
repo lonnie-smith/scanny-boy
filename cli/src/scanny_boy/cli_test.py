@@ -5,6 +5,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -2558,6 +2559,52 @@ def test_a_cancelled_run_emits_cancelled_and_exits_143(capsys, monkeypatch, tmp_
     assert events[1]["code"] == "CANCELLED"
     assert events[2]["status"] == "cancelled"
     assert events[2]["exit_status"] == 143
+
+
+def _capture_prepare_kwargs(monkeypatch) -> dict:
+    seen: dict = {}
+
+    def _fake_run(*args, **kwargs):
+        seen.update(kwargs)
+        return ConvertOutcome(
+            run_id=kwargs["run_id"], status="cancelled", manifest=None, workers=1
+        )
+
+    monkeypatch.setattr("scanny_boy.pipeline.run_convert", _fake_run)
+    return seen
+
+
+def test_prepare_with_roll_applies_the_rolls_flat_field(
+    capsys, monkeypatch, tmp_path
+):
+    """Tethered `prepare --roll` loads the roll's gain map and flat-field
+    block, as `run` does; otherwise the published pixels are uncorrected
+    while the roll claims correction."""
+    block = {"gain_map_path": "x.npz", "gain_map_sha256": "abc"}
+    gain = object()
+    monkeypatch.setattr(
+        "scanny_boy.roll_manifest.load_roll_manifest",
+        lambda path: SimpleNamespace(flat_field=block),
+    )
+    monkeypatch.setattr(
+        "scanny_boy.flatfield.load_gain_map_from_block",
+        lambda b: gain if b is block else None,
+    )
+    seen = _capture_prepare_kwargs(monkeypatch)
+
+    main(_convert_argv("/tmp/in", tmp_path, ["a.NEF"], roll=tmp_path / "roll"))
+
+    assert seen["gain_map"] is gain
+    assert seen["flat_field_block"] is block
+
+
+def test_prepare_without_roll_applies_no_flat_field(capsys, monkeypatch, tmp_path):
+    seen = _capture_prepare_kwargs(monkeypatch)
+
+    main(_convert_argv("/tmp/in", tmp_path, ["a.NEF"]))
+
+    assert seen["gain_map"] is None
+    assert seen["flat_field_block"] is None
 
 
 # --- real subprocesses, driven by their own event stream -----------------
