@@ -156,6 +156,9 @@ extension Notification.Name {
     static let scannyBoyRotateClockwise = Notification.Name(
         "com.lonniesmith.scanny-boy.rotateClockwise"
     )
+    static let scannyBoyRotateHalfTurn = Notification.Name(
+        "com.lonniesmith.scanny-boy.rotateHalfTurn"
+    )
     static let scannyBoyBeginCrop = Notification.Name(
         "com.lonniesmith.scanny-boy.beginCrop"
     )
@@ -230,6 +233,11 @@ struct AppKeyboardCommands: Commands {
                 AppKeyboard.post(.scannyBoyRotateClockwise)
             }
             .keyboardShortcut("]", modifiers: .command)
+            .disabled(!keyboard.canRotate)
+
+            Button("Rotate 180°") {
+                AppKeyboard.post(.scannyBoyRotateHalfTurn)
+            }
             .disabled(!keyboard.canRotate)
 
             Button("Crop") {

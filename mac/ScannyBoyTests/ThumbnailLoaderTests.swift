@@ -183,6 +183,28 @@ struct ThumbnailLoaderTests {
         }
     }
 
+    /// The CLI may not have written the preview yet when the first load
+    /// runs; that failure must not be remembered for the generation.
+    @Test func aFailedPreviewLoadIsRetriedOnceTheFileAppears() async throws {
+        try await TestSupport.withTemporaryDirectory { directory in
+            let url = directory.appending(path: "preview.png", directoryHint: .notDirectory)
+            let loader = ThumbnailLoader()
+
+            #expect(
+                await loader.thumbnail(
+                    forPreview: url, generation: "g1", pointSize: Self.size, scale: 2
+                ) == nil
+            )
+
+            try Self.writeSyntheticTIFF(width: 200, height: 100, to: url)
+            #expect(
+                await loader.thumbnail(
+                    forPreview: url, generation: "g1", pointSize: Self.size, scale: 2
+                ) != nil
+            )
+        }
+    }
+
     @Test func stitchedTIFFThumbnailsAreServedFromTheCache() async throws {
         try await TestSupport.withTemporaryDirectory { directory in
             let url = directory.appending(path: "negative-01.tif", directoryHint: .notDirectory)

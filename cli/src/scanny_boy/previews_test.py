@@ -12,7 +12,12 @@ import numpy as np
 import pytest
 
 from scanny_boy import heal, normalization, render
-from scanny_boy.previews import MAX_CODE, NORMALIZED_DISPLAY_LUT, transform_preview
+from scanny_boy.previews import (
+    MAX_CODE,
+    NORMALIZED_DISPLAY_LUT,
+    _atomic_write_bytes,
+    transform_preview,
+)
 
 
 def _write_preview(tmp_path: Path, image: np.ndarray) -> Path:
@@ -42,6 +47,41 @@ def test_rotate_preview_ccw_is_counter_clockwise(tmp_path):
 
     rotated = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
     np.testing.assert_array_equal(rotated, np.rot90(image, k=1).squeeze())
+
+
+def test_rotate_preview_half_turn_is_180(tmp_path):
+    image = np.arange(12, dtype=np.uint8).reshape(3, 4, 1)
+    path = _write_preview(tmp_path, image)
+
+    transform_preview(path, "180")
+
+    rotated = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+    np.testing.assert_array_equal(rotated, np.rot90(image, k=2).squeeze())
+
+
+def test_atomic_write_replaces_the_file_and_leaves_no_temp(tmp_path):
+    target = tmp_path / "preview.png"
+    target.write_bytes(b"old")
+
+    _atomic_write_bytes(target, b"new bytes")
+
+    assert target.read_bytes() == b"new bytes"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["preview.png"]
+
+
+def test_atomic_write_keeps_the_old_file_when_the_rename_fails(tmp_path, monkeypatch):
+    target = tmp_path / "preview.png"
+    target.write_bytes(b"old")
+
+    def failing_replace(source, destination):
+        raise OSError("rename refused")
+
+    monkeypatch.setattr("scanny_boy.previews.os.replace", failing_replace)
+    with pytest.raises(OSError):
+        _atomic_write_bytes(target, b"new")
+
+    assert target.read_bytes() == b"old"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["preview.png"]
 
 
 def test_flip_preview_mirrors_horizontally(tmp_path):
