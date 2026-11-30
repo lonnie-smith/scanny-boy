@@ -2190,3 +2190,44 @@ def test_finish_negative_consumes_the_composed_canvas():
     finish_negative(composed, None)
     for name in ("img_log", "grid", "keep"):
         assert not hasattr(composed, name)
+
+
+def test_a_single_frame_composite_skips_the_feather_weight(monkeypatch):
+    """With one frame the blend weight cancels in the divide, so the
+    distance transform is skipped; coverage is still the eroded mask and the
+    pixels are the frame's own."""
+    from scanny_boy import composite as composite_module
+    from scanny_boy.layout import FramePlacement, Layout
+
+    height, width = 120, 160
+    rng = np.random.default_rng(3)
+    frame = (rng.random((height, width, 3)) * 30000 + 20000).astype(np.uint16)
+    layout = Layout(
+        placements=[FramePlacement("f", 0.0, (0.0, 0.0))],
+        canvas_size=(width, height),
+        global_rms_px=0.0,
+        used_pairs=[],
+        strip_spread_ratio=0.0,
+        strip_axis=None,
+    )
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("no feather weight for a single frame")
+
+    monkeypatch.setattr(composite_module, "_feather_weight", forbidden)
+
+    composed = compose_negative(
+        layout,
+        lambda name: frame,
+        cancel=CancellationToken(),
+        on_progress=lambda: None,
+    )
+
+    border = composite_module.MASK_ERODE_PX
+    assert composed.covered[border:-border, border:-border].all()
+    assert not composed.covered[0].any()
+    expected = to_log_density(decode_to_linear(frame).astype(np.float32))
+    interior = (slice(border, -border), slice(border, -border))
+    np.testing.assert_allclose(
+        composed.img_log[interior], expected[interior], rtol=0, atol=1e-5
+    )
