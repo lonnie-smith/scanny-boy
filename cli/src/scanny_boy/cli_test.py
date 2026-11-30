@@ -1,11 +1,11 @@
 import dataclasses
 import json
-from types import SimpleNamespace
 import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
