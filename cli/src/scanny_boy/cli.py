@@ -279,6 +279,12 @@ def build_parser() -> argparse.ArgumentParser:
     prepare.add_argument("--jobs", type=int, metavar="N")
     prepare.add_argument("--overwrite", action="store_true")
     prepare.add_argument("--rig", metavar="PROFILE_ID")
+    prepare.add_argument(
+        "--roll",
+        metavar="DIR",
+        help="apply this roll's flat-field reference, as `run` does; read "
+        "only, `prepare` never writes the roll record",
+    )
 
     stitch = subparsers.add_parser(
         "stitch",
@@ -3017,6 +3023,27 @@ def _dispatch_command(
             writer.write(Finished(status="failed", exit_status=1))
             return 1
 
+    from scanny_boy import flatfield
+    from scanny_boy.roll_manifest import load_roll_manifest
+
+    # The roll's bare-light reference, exactly as `run` loads it
+    # (run_pipeline.py): `commit` later checks the roll's gain-map hash, so
+    # a negative prepared without it would publish uncorrected pixels
+    # under a roll that claims correction.
+    flat_field_block = None
+    gain_map = None
+    if args.roll is not None:
+        try:
+            flat_field_block = load_roll_manifest(Path(args.roll)).flat_field
+            if flat_field_block is not None:
+                gain_map = flatfield.load_gain_map_from_block(flat_field_block)
+        except flatfield.FlatFieldError as exc:
+            writer.write(ErrorEvent(code=exc.code, message=exc.message))
+            writer.write(Finished(status="failed", exit_status=1))
+            return 1
+        except repo.RollNotRegisteredError:
+            pass
+
     run_id = str(uuid.uuid4())
     writer.write(Started(command="prepare", run_id=run_id))
 
@@ -3036,9 +3063,9 @@ def _dispatch_command(
                 jobs=jobs,
                 cancel=scope,
                 emit=writer.write,
-                gain_map=None,
+                gain_map=gain_map,
                 rig_profile=rig_profile,
-                flat_field_block=None,
+                flat_field_block=flat_field_block,
                 grid=spec,
             )
     except ConvertFailure as exc:
