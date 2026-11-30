@@ -727,8 +727,16 @@ def _attempt_solve(
         if ca is not None and ca.get("mode") == "maps":
             ca_maps = ca
 
-    features = _detect_all(
-        paths, workers, cancel, use_clahe=use_clahe, log_encode=log_encode
+    # A single frame has no pair to register, so its features would be built
+    # and thrown away: the 2000 px detection image, CLAHE and the detector
+    # are the costliest no-op of a 1x1 scan. The pair list below is empty
+    # either way, so everything downstream is unchanged.
+    features = (
+        []
+        if len(paths) == 1
+        else _detect_all(
+            paths, workers, cancel, use_clahe=use_clahe, log_encode=log_encode
+        )
     )
     if progress is not None:
         for _ in paths:
