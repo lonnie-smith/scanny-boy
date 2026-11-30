@@ -50,7 +50,8 @@ if TYPE_CHECKING:
     from scanny_boy.roll_manifest import RollManifest
 
 # The edit operations the app records. Rotation params are
-# `{"direction": "cw" | "ccw"}`; flip takes no params (horizontal only);
+# `{"direction": "cw" | "ccw" | "180"}` (180 is a half turn, two quarter
+# turns, recorded as one op); flip takes no params (horizontal only);
 # `rotate_fine` params are `{"angle_deg": number, "source": "auto"}` — the
 # stitch stage's auto-seeded rebate squaring (see `auto_rotate.py`). All
 # compose by ordered replay — a flip does not commute with rotation, so the
@@ -59,7 +60,7 @@ if TYPE_CHECKING:
 ROTATE_OP = "rotate"
 FLIP_OP = "flip"
 ROTATE_FINE_OP = "rotate_fine"
-_DIRECTIONS = {"cw": 1, "ccw": -1}
+_DIRECTIONS = {"cw": 1, "ccw": -1, "180": 2}
 
 # `crop` params are a tilted crop window in **published-TIFF pixels** — the
 # same convention the `spots` op uses ("TIFF-space geometry does not move

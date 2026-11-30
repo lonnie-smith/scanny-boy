@@ -68,7 +68,10 @@ actor ThumbnailLoader {
     /// "there isn't one" — is produced once and then served from the cache,
     /// so a file without a preview is not retried on every scroll.
     func thumbnail(for url: URL, pointSize: CGSize, scale: CGFloat) async -> Thumbnail? {
-        await cachedThumbnail(url: url, pointSize: pointSize, scale: scale, generate: Self.generate)
+        await cachedThumbnail(
+            url: url, pointSize: pointSize, scale: scale, cacheFailures: true,
+            generate: Self.generate
+        )
     }
 
     /// The thumbnail for one negative's published TIFF, for the Edit
@@ -83,11 +86,9 @@ actor ThumbnailLoader {
     func thumbnail(forStitchedTIFF url: URL, pointSize: CGSize, scale: CGFloat) async -> Thumbnail? {
         // A re-scan publishes new pixels under the old name (TETHER_PLAN
         // §4.5), so the file's modification date is part of the key.
-        let modified =
-            (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
-            .contentModificationDate?.timeIntervalSinceReferenceDate ?? 0
         return await cachedThumbnail(
-            url: url, pointSize: pointSize, scale: scale, keySuffix: "@\(modified)"
+            url: url, pointSize: pointSize, scale: scale,
+            keySuffix: "@\(Self.modificationStamp(of: url))"
         ) { url, pointSize, scale in
             Self.embeddedPreview(url: url, pointSize: pointSize, scale: scale)
         }
@@ -99,20 +100,30 @@ actor ThumbnailLoader {
     /// The CLI rewrites the preview file in place whenever an edit changes
     /// the rendering, so the cache key carries a caller-supplied `generation`
     /// token — the negative's `rotationQuarterTurns` — that changes with the
-    /// file's contents. Swift still draws only what the CLI produced.
+    /// file's contents; the file's modification date is folded in as well, so
+    /// a rewrite under an unchanged generation still misses. A failed load
+    /// is not cached: the file may simply not be written yet. Swift still
+    /// draws only what the CLI produced.
     func thumbnail(
         forPreview url: URL, generation: String, pointSize: CGSize, scale: CGFloat
     ) async -> Thumbnail? {
         await cachedThumbnail(
-            url: url, pointSize: pointSize, scale: scale, keySuffix: "|gen-\(generation)"
+            url: url, pointSize: pointSize, scale: scale,
+            keySuffix: "|gen-\(generation)@\(Self.modificationStamp(of: url))"
         ) { url, pointSize, scale in
             Self.embeddedPreview(url: url, pointSize: pointSize, scale: scale)
         }
     }
 
+    /// Whether `cacheFailures` is set decides if a `nil` result is
+    /// remembered. Only the RAW catalogue wants that (a file with no preview
+    /// stays without one); for a generation-keyed render a `nil` is usually
+    /// a transient read — the file missing or half written — and caching it
+    /// would pin a blank image to that generation for the whole process.
     private func cachedThumbnail(
         url: URL, pointSize: CGSize, scale: CGFloat,
         keySuffix: String = "",
+        cacheFailures: Bool = false,
         generate: @escaping @Sendable (URL, CGSize, CGFloat) async -> Thumbnail?
     ) async -> Thumbnail? {
         let cacheKey =
@@ -133,7 +144,9 @@ actor ThumbnailLoader {
         inFlight[cacheKey as String] = task
         let thumbnail = await task.value
         inFlight[cacheKey as String] = nil
-        cache.setObject(CachedThumbnail(thumbnail: thumbnail), forKey: cacheKey)
+        if thumbnail != nil || cacheFailures {
+            cache.setObject(CachedThumbnail(thumbnail: thumbnail), forKey: cacheKey)
+        }
         return thumbnail
     }
 
@@ -153,6 +166,11 @@ actor ThumbnailLoader {
         init(thumbnail: Thumbnail?) {
             self.thumbnail = thumbnail
         }
+    }
+
+    private static func modificationStamp(of url: URL) -> TimeInterval {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+            .contentModificationDate?.timeIntervalSinceReferenceDate ?? 0
     }
 
     private static func cacheKey(url: URL, pointSize: CGSize, scale: CGFloat) -> String {

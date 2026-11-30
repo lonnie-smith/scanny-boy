@@ -45,7 +45,7 @@ if TYPE_CHECKING:
 
 EmitFn = Any
 
-DIRECTIONS = {"cw", "ccw"}
+DIRECTIONS = {"cw", "ccw", "180"}
 
 
 def roll_is_monochrome(roll: RollManifest) -> bool:

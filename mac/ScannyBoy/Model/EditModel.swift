@@ -26,6 +26,39 @@ enum PreviewDisplayMode: String {
 /// stops short of letting the user set them here. `shots_per_negative`
 /// is read-only for the same reason — nothing updates an existing roll's
 /// value, only `roll init` sets it once.
+/// Which way `edit rotate` turns the selection. `halfTurn` is one 180-degree
+/// op rather than two quarter turns, so it costs one CLI round trip and one
+/// entry in the ops log.
+public enum RotationDirection: Sendable, Equatable {
+    case clockwise
+    case counterClockwise
+    case halfTurn
+}
+
+extension RotationDirection {
+    /// The `edit rotate --direction` token.
+    var cliValue: String {
+        switch self {
+        case .clockwise: "cw"
+        case .counterClockwise: "ccw"
+        case .halfTurn: "180"
+        }
+    }
+}
+
+/// How far the batch edit in flight has got, for the status bar. `completed`
+/// counts per-negative confirmation events, so a multi-selection reads as
+/// "2 of 5" instead of looking frozen.
+struct EditProgress: Equatable {
+    let title: String
+    var completed: Int
+    let total: Int
+    /// A tone or colour commit. Those run on every slider release, so the
+    /// status bar skips them rather than resizing the workspace each time;
+    /// the preview and filmstrip cues still show.
+    var isSliderCommit = false
+}
+
 @MainActor
 @Observable
 final class EditModel {
@@ -72,6 +105,38 @@ final class EditModel {
     /// Cmd-D deselects all. Empty means "just the anchor" — the controls
     /// then act on the single negative the preview pane shows.
     var selectedNegativeIDs: Set<String> = []
+
+    /// Whether any ops-log writer is in flight. The one place the views and
+    /// `AppActivity` ask, instead of each repeating its own flag list.
+    var isWriting: Bool {
+        isWritingExceptSliderCommits || isSettingTone || isSettingColor
+    }
+
+    /// `isWriting` without the tone and colour commits, which keep the
+    /// sliders live while they run.
+    var isWritingExceptSliderCommits: Bool {
+        isRotating || isDeleting || isCropping || isDebanding || isDetectingSpots
+            || isReviewingSpots || isDetectingScratches || isTogglingScratches
+    }
+
+    /// Progress of the batch edit in flight; nil when none is running.
+    private(set) var progress: EditProgress?
+
+    /// The negatives the batch edit in flight has not confirmed yet — the
+    /// preview pane and filmstrip cells show a busy cue for these.
+    private(set) var pendingNegativeIDs: Set<String> = []
+
+    /// Identifies the batch that owns `progress`, so a superseded tone or
+    /// colour commit unwinding late cannot wipe the newer commit's progress.
+    @ObservationIgnored private var progressToken = 0
+
+    /// Callers parked in `waitForDiscreteWriters`, resumed when the last
+    /// rotate / delete / crop / deband finishes.
+    @ObservationIgnored private var writerWaiters: [CheckedContinuation<Void, Never>] = []
+
+    /// Bumped whenever a local confirmation event edits `roll`, so a `roll
+    /// info` fetch that started earlier can tell its result is stale.
+    @ObservationIgnored private var localEditSerial = 0
 
     /// Set while one `edit rotate` round trip is in flight. Rotate is its
     /// own short CLI session, deliberately not `RunModel`'s — but the
@@ -308,6 +373,53 @@ final class EditModel {
         selectedNegativeIDs = [selectedNegativeID!]
     }
 
+    // MARK: - Busy state
+
+    private var discreteWriterActive: Bool {
+        isRotating || isDeleting || isCropping || isDebanding
+    }
+
+    /// Suspends until no rotate, delete, crop or deband is in flight. The
+    /// slider commits wait here rather than dropping: the user's last
+    /// slider position is the intent, and it must land after the discrete
+    /// op, not vanish because one happened to be running.
+    private func waitForDiscreteWriters() async {
+        while discreteWriterActive, !Task.isCancelled {
+            await withCheckedContinuation { writerWaiters.append($0) }
+        }
+    }
+
+    private func writerDidFinish() {
+        guard !discreteWriterActive else { return }
+        let waiters = writerWaiters
+        writerWaiters = []
+        for waiter in waiters { waiter.resume() }
+    }
+
+    private func beginProgress(
+        _ verb: String, targets: [String], isSliderCommit: Bool = false
+    ) -> Int {
+        progressToken += 1
+        progress = EditProgress(
+            title: "\(verb) \(Pluralize.count(targets.count, "negative"))…",
+            completed: 0, total: targets.count, isSliderCommit: isSliderCommit
+        )
+        pendingNegativeIDs = Set(targets)
+        return progressToken
+    }
+
+    private func advanceProgress(_ negativeID: String) {
+        guard pendingNegativeIDs.remove(negativeID) != nil, var current = progress else { return }
+        current.completed += 1
+        progress = current
+    }
+
+    private func endProgress(_ token: Int) {
+        guard progressToken == token else { return }
+        progress = nil
+        pendingNegativeIDs = []
+    }
+
     // MARK: - Editing
 
     /// Records one 90-degree rotation per selected negative through the CLI
@@ -315,19 +427,19 @@ final class EditModel {
     /// TIFFs are never touched — only the ops logs and the CLI-rendered
     /// previews. One CLI session for the whole selection; the CLI validates
     /// it up front, so a bad frame fails the batch before anything records.
-    func rotate(_ targets: [RollManifest.Negative], clockwise: Bool) async {
+    func rotate(_ targets: [RollManifest.Negative], direction: RotationDirection) async {
         guard !targets.isEmpty else { return }
-        await recordTransform(targets) { rollURL in
-            .editRotate(roll: rollURL, negatives: targets.map(\.negativeID), clockwise: clockwise)
+        await recordTransform(targets, verb: "Rotating") { rollURL in
+            .editRotate(roll: rollURL, negatives: targets.map(\.negativeID), direction: direction)
         }
     }
 
     /// Records a horizontal mirror of the pixels as they currently render —
     /// *after* any recorded rotations — per selected negative. Same
-    /// contract as `rotate(_:clockwise:)`.
+    /// contract as `rotate(_:direction:)`.
     func flip(_ targets: [RollManifest.Negative]) async {
         guard !targets.isEmpty else { return }
-        await recordTransform(targets) { rollURL in
+        await recordTransform(targets, verb: "Flipping") { rollURL in
             .editFlip(roll: rollURL, negatives: targets.map(\.negativeID))
         }
     }
@@ -336,17 +448,23 @@ final class EditModel {
     /// applying each `edit_recorded` to the in-memory roll as it arrives so
     /// the previews update progressively, then reconciles with a refresh.
     private func recordTransform(
-        _ targets: [RollManifest.Negative], command: (URL) -> CLICommand
+        _ targets: [RollManifest.Negative], verb: String, command: (URL) -> CLICommand
     ) async {
         guard let rollURL, !isRotating, !isDeleting, !isSettingTone, !isDebanding else { return }
         isRotating = true
-        defer { isRotating = false }
+        let token = beginProgress(verb, targets: targets.map(\.negativeID))
+        defer {
+            isRotating = false
+            endProgress(token)
+            writerDidFinish()
+        }
         do {
             for await output in try await runner.session(for: command(rollURL)).start() {
                 if case .event(let event) = output, event.kind == .editRecorded,
                     let negativeID = event.negativeID
                 {
                     applyEditRecorded(event, negativeID: negativeID)
+                    advanceProgress(negativeID)
                 }
             }
         } catch {
@@ -411,7 +529,9 @@ final class EditModel {
         adjustment: ToneAdjustment?,
         auto: ToneAutoFlags
     ) async {
-        guard let rollURL, !isRotating, !isDeleting, !targets.isEmpty else { return }
+        guard !targets.isEmpty else { return }
+        await waitForDiscreteWriters()
+        guard !Task.isCancelled, let rollURL else { return }
 
         if let activeToneSession {
             await activeToneSession.cancel()
@@ -420,7 +540,13 @@ final class EditModel {
         guard !Task.isCancelled else { return }
 
         isSettingTone = true
-        defer { isSettingTone = false }
+        let token = beginProgress(
+            "Applying tone to", targets: targets.map(\.negativeID), isSliderCommit: true
+        )
+        defer {
+            isSettingTone = false
+            endProgress(token)
+        }
 
         let command = CLICommand.editTone(
             roll: rollURL,
@@ -442,6 +568,7 @@ final class EditModel {
                     let negativeID = event.negativeID
                 {
                     applyEditRecorded(event, negativeID: negativeID)
+                    advanceProgress(negativeID)
                 }
             }
         } catch {
@@ -494,7 +621,9 @@ final class EditModel {
         adjustment: ColorAdjustment?,
         auto: ColorAutoFlags = []
     ) async {
-        guard let rollURL, !isRotating, !isDeleting, !targets.isEmpty else { return }
+        guard !targets.isEmpty else { return }
+        await waitForDiscreteWriters()
+        guard !Task.isCancelled, let rollURL else { return }
 
         if let activeColorSession {
             await activeColorSession.cancel()
@@ -503,7 +632,13 @@ final class EditModel {
         guard !Task.isCancelled else { return }
 
         isSettingColor = true
-        defer { isSettingColor = false }
+        let token = beginProgress(
+            "Applying colour to", targets: targets.map(\.negativeID), isSliderCommit: true
+        )
+        defer {
+            isSettingColor = false
+            endProgress(token)
+        }
 
         let command = CLICommand.editColor(
             roll: rollURL,
@@ -525,6 +660,7 @@ final class EditModel {
                     let negativeID = event.negativeID
                 {
                     applyEditRecorded(event, negativeID: negativeID)
+                    advanceProgress(negativeID)
                 }
             }
         } catch {
@@ -610,13 +746,19 @@ final class EditModel {
     ) async {
         guard let rollURL, !isCropping, !isRotating, !isDeleting, !isDebanding else { return }
         isCropping = true
-        defer { isCropping = false }
+        let token = beginProgress("Cropping", targets: [negative.negativeID])
+        defer {
+            isCropping = false
+            endProgress(token)
+            writerDidFinish()
+        }
         do {
             for await output in try await runner.session(for: command(rollURL)).start() {
                 if case .event(let event) = output, event.kind == .editRecorded,
                     let negativeID = event.negativeID
                 {
                     applyEditRecorded(event, negativeID: negativeID)
+                    advanceProgress(negativeID)
                 }
             }
         } catch {
@@ -640,7 +782,11 @@ final class EditModel {
             return
         }
         isDetectingSpots = true
-        defer { isDetectingSpots = false }
+        let token = beginProgress("Detecting spots on", targets: targets.map(\.negativeID))
+        defer {
+            isDetectingSpots = false
+            endProgress(token)
+        }
         let command = CLICommand.editDetectSpots(
             roll: rollURL,
             negatives: targets.map(\.negativeID),
@@ -650,6 +796,7 @@ final class EditModel {
             for await output in try await runner.session(for: command).start() {
                 if case .event(let event) = output, event.kind == .spotsReported {
                     applySpotsReported(event)
+                    if let negativeID = event.spotsNegativeID { advanceProgress(negativeID) }
                 }
             }
         } catch {
@@ -741,7 +888,11 @@ final class EditModel {
             return
         }
         isDetectingScratches = true
-        defer { isDetectingScratches = false }
+        let token = beginProgress("Detecting scratches on", targets: targets.map(\.negativeID))
+        defer {
+            isDetectingScratches = false
+            endProgress(token)
+        }
         let command = CLICommand.editDetectScratches(
             roll: rollURL,
             negatives: targets.map(\.negativeID)
@@ -750,6 +901,7 @@ final class EditModel {
             for await output in try await runner.session(for: command).start() {
                 if case .event(let event) = output, event.kind == .scratchesReported {
                     applyScratchesReported(event)
+                    if let negativeID = event.scratchesNegativeID { advanceProgress(negativeID) }
                 }
             }
         } catch {
@@ -763,7 +915,11 @@ final class EditModel {
             return
         }
         isTogglingScratches = true
-        defer { isTogglingScratches = false }
+        let token = beginProgress("Updating scratch removal on", targets: targets.map(\.negativeID))
+        defer {
+            isTogglingScratches = false
+            endProgress(token)
+        }
         let command = CLICommand.editScratches(
             roll: rollURL,
             negatives: targets.map(\.negativeID),
@@ -773,6 +929,7 @@ final class EditModel {
             for await output in try await runner.session(for: command).start() {
                 if case .event(let event) = output, event.kind == .scratchesReported {
                     applyScratchesReported(event)
+                    if let negativeID = event.scratchesNegativeID { advanceProgress(negativeID) }
                 }
             }
         } catch {
@@ -852,7 +1009,12 @@ final class EditModel {
     ) async {
         guard let rollURL, !isDebanding, !isRotating, !isDeleting, !isCropping else { return }
         isDebanding = true
-        defer { isDebanding = false }
+        let token = beginProgress("Removing bands from", targets: [negative.negativeID])
+        defer {
+            isDebanding = false
+            endProgress(token)
+            writerDidFinish()
+        }
         debandFailure = nil
         var recorded = false
         var failure: String?
@@ -864,6 +1026,7 @@ final class EditModel {
                     if let negativeID = event.negativeID {
                         recorded = true
                         applyEditRecorded(event, negativeID: negativeID)
+                        advanceProgress(negativeID)
                     }
                 case .error:
                     failure = event.message ?? "Band removal failed"
@@ -884,6 +1047,7 @@ final class EditModel {
     }
 
     private func applyScratchesReported(_ event: CLIEvent) {
+        localEditSerial += 1
         guard
             let negativeID = event.scratchesNegativeID,
             let summary = event.scratchesSummary,
@@ -933,6 +1097,7 @@ final class EditModel {
     /// info` round trip. A stale set arrives as an empty list;
     /// the next `refresh()` reconciles the summary's `stale` flag.
     private func applySpotsReported(_ event: CLIEvent) {
+        localEditSerial += 1
         guard let loaded = NegativeSpots(event: event),
             let negativeID = event.spotsNegativeID
         else { return }
@@ -964,7 +1129,12 @@ final class EditModel {
     func delete(_ targets: [RollManifest.Negative]) async {
         guard let rollURL, !isDeleting, !isRotating, !isSettingTone, !isDebanding, !targets.isEmpty else { return }
         isDeleting = true
-        defer { isDeleting = false }
+        let token = beginProgress("Deleting", targets: targets.map(\.negativeID))
+        defer {
+            isDeleting = false
+            endProgress(token)
+            writerDidFinish()
+        }
 
         // Computed before the manifest changes anywhere: the neighbour in
         // `visibleNegatives` order, past the last-deleted selection member.
@@ -986,6 +1156,7 @@ final class EditModel {
                     let negativeID = event.negativeID
                 {
                     deletedIDs.insert(negativeID)
+                    advanceProgress(negativeID)
                 }
             }
         } catch {
@@ -1009,6 +1180,7 @@ final class EditModel {
     /// `tone` op always names both keys (explicit nulls for a reset),
     /// while the geometric ops carry none, leaving the state alone.
     private func applyEditRecorded(_ event: CLIEvent, negativeID: String) {
+        localEditSerial += 1
         guard let manifest = roll,
             let index = manifest.negatives.firstIndex(where: { $0.negativeID == negativeID }),
             let turns = event.rotationQuarterTurns
@@ -1313,15 +1485,15 @@ final class EditModel {
     ) -> String {
         let tone: String
         if let adjustment = negative.toneAdjustment {
-            tone = String(adjustment.hashValue)
+            tone = adjustment.cacheTerm
         } else {
             // No tone op: the positive preview uses the default scan-start curve
             // (ToneAdjustment.neutral), not the flat identity ramp.
-            tone = String(ToneAdjustment.neutral.hashValue)
+            tone = ToneAdjustment.neutral.cacheTerm
         }
         let colour: String
         if let adjustment = negative.colorAdjustment {
-            colour = String(adjustment.hashValue)
+            colour = adjustment.cacheTerm
         } else {
             colour = "neutral"
         }
@@ -1346,11 +1518,15 @@ final class EditModel {
         "\(negative.rotationQuarterTurns)#\(negative.flippedHorizontally)#\(cropTerm(of: negative))#\(spotsTerm(of: negative))#\(scratchesTerm(of: negative))#\(debandTerm(of: negative))"
     }
 
-    /// The crop half of a cache-generation token: dimensions, tilt, and
-    /// preset are enough to change whenever the cropped pixels change.
+    /// The crop half of a cache-generation token: dimensions, origin, canvas,
+    /// tilt, and preset, so it changes whenever the cropped pixels change.
     private static func cropTerm(of negative: RollManifest.Negative) -> String {
         guard let crop = negative.crop else { return "none" }
-        return "\(crop.width)x\(crop.height)#\(crop.tiltDegrees)#\(crop.preset ?? "-")"
+        // The origin and canvas are part of it: moving the window without
+        // resizing it changes the pixels but not the width and height.
+        let origin = "\(crop.x.map(String.init) ?? "-"),\(crop.y.map(String.init) ?? "-")"
+        let canvas = "\(crop.canvasWidth.map(String.init) ?? "-")x\(crop.canvasHeight.map(String.init) ?? "-")"
+        return "\(crop.width)x\(crop.height)#\(crop.tiltDegrees)#\(crop.preset ?? "-")#\(origin)#\(canvas)"
     }
 
     /// The spots half of a cache-generation token: `repair#count#rejected`
@@ -1690,8 +1866,22 @@ final class EditModel {
         rollTask?.cancel()
         guard let rollURL else { return }
         rollTask = Task { [weak self, runner] in
-            let manifest = await Self.fetchRollManifest(runner: runner, roll: rollURL)
-            guard let self, !Task.isCancelled else { return }
+            // A `roll info` answer describes the roll as it was when the
+            // helper read it. If a local confirmation landed meanwhile
+            // (a tone commit's `edit_recorded`, say), applying the answer
+            // would roll that edit back and the preview would show the old
+            // pixels — so fetch again instead. Bounded: a stream of edits
+            // must not starve the refresh forever.
+            var manifest: RollManifest?
+            var attempt = 0
+            while true {
+                guard let startSerial = self?.localEditSerial else { return }
+                manifest = await Self.fetchRollManifest(runner: runner, roll: rollURL)
+                guard let self, !Task.isCancelled else { return }
+                if self.localEditSerial == startSerial || attempt >= 2 { break }
+                attempt += 1
+            }
+            guard let self else { return }
             self.roll = manifest
             // The refreshed manifest carries fresh summaries; the displayed
             // negative's full spot list rides `list-spots` (run on
