@@ -140,6 +140,7 @@ def make_work_dir(
     group_statuses: list[str] | None = None,
     film_date: str = FILM_DATE,
     shots_per_negative: int = 3,
+    frames_per_negative: int = 3,
     frame_gains: list[tuple[float, float, float]] | None = None,
     frame_hook=None,
 ) -> Path:
@@ -160,6 +161,7 @@ def make_work_dir(
         frames = negative_frames(
             overlapping=overlapping,
             seed=11 + negative_index * 7,
+            count=frames_per_negative,
             frame_gains=frame_gains,
         )
         if frame_hook is not None:

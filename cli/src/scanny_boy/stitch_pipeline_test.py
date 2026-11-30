@@ -4416,3 +4416,31 @@ def test_real_samples_parallel_commits_match_serial_stitches(tmp_path, monkeypat
         _masked_dump(roll_a, works_by_label["serial"], serial_runs)
     )
     assert _edit_ops(roll_b) == _edit_ops(roll_a)
+
+
+# --- single-frame (1x1) fast path ----------------------------------------
+
+
+def test_a_single_frame_negative_skips_feature_detection(tmp_path, monkeypatch):
+    """One frame has no pair to register, so detection is skipped. The
+    negative still publishes, and its step budget is still spent in full so
+    the run's progress bar reaches its total."""
+    work_dir = work_dir_support.make_work_dir(
+        tmp_path, shots_per_negative=1, frames_per_negative=1
+    )
+    out_dir = make_roll_dir(tmp_path)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("single-frame negative must not run detection")
+
+    monkeypatch.setattr(stitch_pipeline, "detect_features", forbidden)
+    monkeypatch.setattr(stitch_pipeline, "build_detection_image", forbidden)
+    events: list = []
+
+    outcome = run_stitch_with_defaults(work_dir, out_dir, events=events)
+
+    assert outcome.status == "complete"
+    assert len(outcome.published) == 1
+    progress = [e for e in events if isinstance(e, Progress)]
+    assert progress[-1].completed == progress[-1].total
+    assert {e.step.value for e in progress} >= {"detect", "match", "solve", "warp"}
