@@ -939,9 +939,16 @@ def compose_negative(
     # Accumulate, freeing each warped frame as it is consumed. The feather
     # weight is computed here — it is read nowhere else, so it is not held
     # since the warp pass — and the per-frame gain folds into the term.
+    single_frame = len(layout.placements) == 1
     for placement in layout.placements:
         entry = warped_by_name.pop(placement.name)
-        weight = _feather_weight(entry.mask, entry.x, entry.y, feather_axes)
+        if single_frame:
+            # One frame has nothing to blend with: the weight cancels in the
+            # divide below, so only its support matters. Skips the
+            # full-frame distance transform.
+            weight = (entry.mask > 0).astype(np.float32)
+        else:
+            weight = _feather_weight(entry.mask, entry.x, entry.y, feather_axes)
         accum[entry.y : entry.y + entry.height, entry.x : entry.x + entry.width] += (
             entry.linear * entry.gain * weight[:, :, np.newaxis]
         )
