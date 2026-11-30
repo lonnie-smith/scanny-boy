@@ -13,7 +13,6 @@ struct CaptureStageView: View {
     @FocusState private var captureFocused: Bool
     @State private var isConfirmingDiscard = false
     @State private var isConfirmingDiscardNegative = false
-    @State private var isSelectingBaseFrameRegion = false
     @State private var isPickingRescanTarget = false
 
     private let intervalChoices = [2, 3, 4, 5, 6, 8, 10]
@@ -110,7 +109,7 @@ struct CaptureStageView: View {
         .onChange(of: grid.profiles) { _, profiles in
             resolveCaptureGridProfile(with: profiles)
         }
-        .sheet(isPresented: $isSelectingBaseFrameRegion) {
+        .sheet(isPresented: $capture.isSelectingBaseFrameRegion) {
             if let url = capture.lastBaseFrameURL {
                 BaseFrameRegionSheet(frameURL: url) { region in
                     Task { await capture.measureBaseFrame(region: region) }
@@ -405,7 +404,7 @@ struct CaptureStageView: View {
             // clear rebate on the frame just shot.
             if capture.lastBaseFrameURL != nil, capture.filmBase?.lockedAt == nil {
                 Button("Select Area of Clear Base…") {
-                    isSelectingBaseFrameRegion = true
+                    capture.isSelectingBaseFrameRegion = true
                 }
                 .disabled(isBaseFrameButtonDisabled)
             }

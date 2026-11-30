@@ -186,6 +186,10 @@ final class CaptureSessionModel {
     /// the operator can select its area of clear rebate instead
     /// (`measureBaseFrame(region:)`).
     private(set) var lastBaseFrameURL: URL?
+    /// Whether the clear-rebate selection sheet is showing. Opened by the
+    /// operator, or by `shootBaseFrame()` itself when the whole frame did
+    /// not read as clear base but a drawn area could.
+    var isSelectingBaseFrameRegion = false
     private(set) var isShootingFlatFieldReference = false
     private(set) var flatFieldReferenceError: ConfigurationModel.Issue?
     private(set) var referenceAperture: UInt32?
@@ -516,8 +520,25 @@ final class CaptureSessionModel {
             try await captureOneFrame(to: url)
             lastBaseFrameURL = url
             await attachBaseFrame(url, roll: rollURL, region: nil)
+            // A frame that is mostly picture, or whose rebate is a strip,
+            // fails as a whole — selecting that strip is the remedy, so go
+            // straight to it rather than showing the error.
+            if let error = baseFrameError, Self.regionSelectionMayFix(error.code) {
+                baseFrameError = nil
+                isSelectingBaseFrameRegion = true
+            }
         } catch {
             baseFrameError = ConfigurationModel.Issue(code: .internalError, message: error.localizedDescription)
+        }
+    }
+
+    /// The gate failures a drawn area can cure: the whole frame showed no
+    /// flat base, too little of it, or two rival flat areas. Clipping and
+    /// darkness are exposure faults a selection does not touch.
+    nonisolated static func regionSelectionMayFix(_ code: CLICode) -> Bool {
+        switch code {
+        case .filmBaseNotFound, .filmBaseTooSmall, .filmBaseAmbiguous: true
+        default: false
         }
     }
 
@@ -1033,6 +1054,7 @@ final class CaptureSessionModel {
         referenceAperture = nil
         baseFrameError = nil
         lastBaseFrameURL = nil
+        isSelectingBaseFrameRegion = false
         flatFieldReferenceError = nil
         resetCells()
     }

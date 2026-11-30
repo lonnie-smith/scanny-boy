@@ -330,7 +330,7 @@
   "properties": {
     "protocol_version": {
       "type": "integer",
-      "const": 31
+      "const": 32
     },
     "event": { "$ref": "#/definitions/eventType" },
     "run_id": {

@@ -161,6 +161,31 @@ def test_two_rotations_compose_and_the_preview_tracks_them(stitched_roll):
     assert manifest.negative(_NEGATIVE_ID).preview_path == fields["preview_path"]
 
 
+def test_half_turn_records_one_op_and_rotates_the_preview(stitched_roll):
+    import cv2
+
+    # A cw then ccw leaves the net orientation at zero, giving a settled
+    # preview to compare the half turn against.
+    run_edit_rotate(stitched_roll, _NEGATIVE_ID, "cw", emit=lambda event: None)
+    (settled,) = run_edit_rotate(
+        stitched_roll, _NEGATIVE_ID, "ccw", emit=lambda event: None
+    )
+    before = cv2.imread(settled["preview_path"], cv2.IMREAD_UNCHANGED)
+    ops_before = len(repo.edits_for(stitched_roll, _NEGATIVE_ID))
+
+    (fields,) = run_edit_rotate(
+        stitched_roll, _NEGATIVE_ID, "180", emit=lambda event: None
+    )
+
+    assert len(repo.edits_for(stitched_roll, _NEGATIVE_ID)) == ops_before + 1
+    assert fields["edit"]["op"] == "rotate"
+    assert fields["edit"]["params"] == {"direction": "180"}
+    assert fields["rotation_quarter_turns"] == 2
+    assert fields["flipped_horizontally"] is False
+    after = cv2.imread(fields["preview_path"], cv2.IMREAD_UNCHANGED)
+    np.testing.assert_array_equal(after, np.rot90(before, k=2))
+
+
 def test_flip_records_the_edit_and_reports_the_net_state(stitched_roll):
     (fields,) = run_edit_flip(stitched_roll, _NEGATIVE_ID, emit=lambda event: None)
 

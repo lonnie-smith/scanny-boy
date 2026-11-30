@@ -38,6 +38,8 @@ final class ConfigurationModel {
     static let lastGridProfileKey = "com.lonniesmith.scanny-boy.lastGridProfile"
     static let lastFilmFormatKey = "com.lonniesmith.scanny-boy.lastFilmFormat"
     static let lastAutoCropKey = "com.lonniesmith.scanny-boy.lastAutoCrop"
+    static let lastFilmStockKey = "com.lonniesmith.scanny-boy.lastFilmStock"
+    static let lastFilmKindKey = "com.lonniesmith.scanny-boy.lastFilmKind"
 
     let runner: CLIRunner
     private let defaults: UserDefaults
@@ -96,7 +98,8 @@ final class ConfigurationModel {
     }
 
     /// Marks a newly created roll so its first `roll info` fetch applies
-    /// the user's last format and auto-crop choices from `UserDefaults`.
+    /// the user's last film stock, film type, format and auto-crop choices
+    /// from `UserDefaults`.
     func seedRememberedSetup(on rollURL: URL) {
         setupSeedRollURL = rollURL
     }
@@ -413,6 +416,11 @@ final class ConfigurationModel {
         }
         guard self.rollURL == rollURL else { return }
         filmStock = stock
+        if let stock {
+            defaults.set(stock, forKey: Self.lastFilmStockKey)
+        } else {
+            defaults.removeObject(forKey: Self.lastFilmStockKey)
+        }
         await reloadFilmCatalog()
         await applyFilmKind(forStock: stock)
         onRollDetailsChanged?()
@@ -477,6 +485,9 @@ final class ConfigurationModel {
         }
         self.filmKind = result.filmKind
         filmKindLocked = result.filmKindLocked
+        if let kind = result.filmKind {
+            defaults.set(kind, forKey: Self.lastFilmKindKey)
+        }
     }
 
     /// Attaches or replaces the roll's film-base reference immediately —
@@ -614,6 +625,19 @@ final class ConfigurationModel {
             if rollAutoCrop != remembered {
                 await setRollAutoCrop(remembered)
             }
+        }
+        guard self.rollURL == rollURL else { return }
+        // The stock first: committing one the catalog knows also sets the
+        // film type, so the remembered type only fills what is still unset.
+        if filmStock == nil, let stock = defaults.string(forKey: Self.lastFilmStockKey) {
+            await setFilmStock(stock)
+        }
+        guard self.rollURL == rollURL else { return }
+        if filmKind == nil, !filmKindLocked,
+            let kind = defaults.string(forKey: Self.lastFilmKindKey),
+            FilmKindChoice(rawValue: kind) != nil
+        {
+            await setFilmKind(kind)
         }
     }
 

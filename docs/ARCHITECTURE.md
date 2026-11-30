@@ -95,8 +95,9 @@ source of truth for args and event shape, with
 `shared/contract/schema.json` as the authoritative JSON Schema for one event
 line.
 
-`PROTOCOL_VERSION` is **31** ([`events.py`](../cli/src/scanny_boy/events.py)).
-The recent versions, newest first: 31 adds `--mode positive|negative` and
+`PROTOCOL_VERSION` is **32** ([`events.py`](../cli/src/scanny_boy/events.py)).
+The recent versions, newest first: 32 adds `edit rotate --direction 180` (a half
+turn, recorded as one op). No new events. 31 adds `--mode positive|negative` and
 `--format jxl|tiff` to `export` (the stitched-negative export and TIFF
 output; §14); 30 adds `stitch --replaces` / `--sequence-as` (an in-place
 re-scan); 26–29 are listed in `CLIEvent.swift`'s version history; 25 adds user-guided development-band

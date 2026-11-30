@@ -28,7 +28,7 @@ struct EditStageView: View {
                     negative: negative,
                     edit: edit,
                     run: run,
-                    runIsActive: activity.isBusy,
+                    runIsActive: activity.isBusyIgnoringSliderCommits,
                     keyboard: keyboard,
                     onNegativeDeleted: onNegativeDeleted
                 )
@@ -46,7 +46,8 @@ struct EditStageView: View {
                 cameraColor: edit.roll?.cameraColor,
                 highlightLock: edit.roll?.highlightLock,
                 isSelected: edit.isSelected,
-                warningIDs: warningIDs
+                warningIDs: warningIDs,
+                pendingIDs: edit.pendingNegativeIDs
             ) { negativeID, additive, extendingRange in
                 edit.select(
                     negativeID,
@@ -73,8 +74,11 @@ struct EditStageView: View {
         }
         // Nothing about the roll may change while any helper in the app is
         // busy (`AppActivity`) — not just this app's own run, but a
-        // conversion, export, or flat-field calibration too.
-        .disabled(activity.isBusy)
+        // conversion, export, or flat-field calibration too. A tone or
+        // colour commit is the exception: the sliders stay live while one
+        // runs (a newer commit supersedes it), and the filmstrip must stay
+        // selectable.
+        .disabled(activity.isBusyIgnoringSliderCommits)
         // `initial: true` matters: a run usually finishes while this tab is
         // not mounted (runs are started from Add Scans), so the phase can
         // already be `.finished` when the tab first appears — and that is
@@ -182,7 +186,7 @@ private struct PreviewPane: View {
         negative.output != nil
             && !cropSession.isActive
             && !bandSession.isActive
-            && !(edit.isRotating || edit.isDeleting || edit.isSettingTone || edit.isSettingColor || edit.isCropping || runIsActive)
+            && !(edit.isWriting || runIsActive)
     }
 
     private var isMonochromeRoll: Bool {
@@ -226,8 +230,7 @@ private struct PreviewPane: View {
                     .disabled(
                         negative.output == nil
                             || cropSession.isActive || bandSession.isActive
-                            || edit.isRotating || edit.isDeleting || edit.isSettingTone
-                            || edit.isSettingColor || edit.isCropping || runIsActive
+                            || edit.isWriting || runIsActive
                     )
                     .help(zoomButtonHelp)
                     .accessibilityLabel(zoomButtonHelp)
@@ -242,16 +245,10 @@ private struct PreviewPane: View {
                     .disabled(
                         negative.output == nil
                             || cropSession.isActive || bandSession.isActive
-                            || edit.isRotating || edit.isDeleting || edit.isSettingTone
-                            || edit.isSettingColor || edit.isCropping || runIsActive
+                            || edit.isWriting || runIsActive
                     )
                     .help(displayModeButtonHelp)
                     .accessibilityLabel(displayModeButtonHelp)
-
-                    if edit.isRotating {
-                        ProgressView()
-                            .controlSize(.small)
-                    }
 
                     Text(infoLine)
                         .font(.caption)
@@ -268,8 +265,7 @@ private struct PreviewPane: View {
                     }
                     .disabled(
                         cropSession.isActive || bandSession.isActive
-                            || edit.isRotating || edit.isDeleting || edit.isDebanding
-                            || edit.isSettingTone || edit.isCropping || runIsActive
+                            || edit.isWriting || runIsActive
                     )
                     .help(deleteButtonHelp)
                     .accessibilityLabel(deleteButtonHelp)
@@ -350,7 +346,9 @@ private struct PreviewPane: View {
                 return
             }
             isLoadingPreview = true
-            defer { isLoadingPreview = false }
+            // A superseded task unwinds after its successor has set the flag;
+            // it must not clear it.
+            defer { if !Task.isCancelled { isLoadingPreview = false } }
             let next: Thumbnail?
             if cropSession.isActive {
                 next = await edit.renderPreview(
@@ -373,6 +371,9 @@ private struct PreviewPane: View {
             } else {
                 next = nil
             }
+            // A load superseded while it was in flight must not overwrite
+            // the newer one's image.
+            guard !Task.isCancelled else { return }
             thumbnail = next
         }
         .onChange(of: displayScale) {
@@ -391,7 +392,7 @@ private struct PreviewPane: View {
 
     /// Drives `AppKeyboardState` refresh when preview availability changes.
     private var previewKeyboardSyncToken: String {
-        "\(negative.output != nil)|\(edit.isRotating)|\(edit.isDeleting)|\(edit.isSettingTone)|\(edit.isSettingColor)|\(edit.isCropping)|\(edit.isDebanding)|\(runIsActive)|\(cropSession.isActive)|\(bandSession.isActive)"
+        "\(negative.output != nil)|\(edit.isWriting)|\(runIsActive)|\(cropSession.isActive)|\(bandSession.isActive)"
     }
 
     private func registerKeyboardShortcuts() {
@@ -428,8 +429,7 @@ private struct PreviewPane: View {
         keyboard.previewHasOutput = negative.output != nil
         keyboard.cropSessionActive = cropSession.isActive
         keyboard.previewOperationsBlocked =
-            edit.isRotating || edit.isDeleting || edit.isSettingTone
-            || edit.isSettingColor || edit.isCropping || edit.isDebanding
+            edit.isWriting
             || cropSession.isActive || bandSession.isActive
             || runIsActive
         keyboard.zoomToggleCenter = previewCenter
@@ -558,6 +558,12 @@ private struct PreviewPane: View {
         }
     }
 
+    /// An edit on this frame is in flight: dim it and show a spinner, so a
+    /// multi-selection batch visibly works through the frames.
+    private var isEditPending: Bool {
+        edit.pendingNegativeIDs.contains(negative.negativeID)
+    }
+
     @ViewBuilder
     private var preview: some View {
         GeometryReader { geo in
@@ -585,6 +591,16 @@ private struct PreviewPane: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .clipped()
+            // A slider commit only spins: dimming on every release would flicker
+            // while the user grades.
+            .opacity(isEditPending && edit.progress?.isSliderCommit != true ? 0.6 : 1)
+            .overlay {
+                if isEditPending || (isLoadingPreview && thumbnail != nil) {
+                    ProgressView()
+                        .controlSize(.regular)
+                        .allowsHitTesting(false)
+                }
+            }
             .previewDoubleClickZoom(
                 enabled: zoomShortcutsEnabled,
                 mode: zoom.mode,
@@ -1087,8 +1103,7 @@ private struct EditSidebar: View {
         case .tone:
             ToneAdjustmentPanel(
                 adjustment: negative.toneAdjustment,
-                isBusy: edit.isSettingTone || edit.isSettingColor || edit.isRotating
-                    || edit.isDeleting || edit.isCropping,
+                isBusy: edit.isWriting || runIsActive,
                 onScheduleCommit: { adjustment in
                     edit.scheduleTone(targets, adjustment: adjustment)
                 },
@@ -1104,8 +1119,7 @@ private struct EditSidebar: View {
         case .color:
             ColorAdjustmentPanel(
                 adjustment: negative.colorAdjustment,
-                isBusy: edit.isSettingColor || edit.isSettingTone || edit.isRotating
-                    || edit.isDeleting || edit.isCropping,
+                isBusy: edit.isWriting || runIsActive,
                 onScheduleCommit: { adjustment in
                     edit.scheduleColor(targets, adjustment: adjustment)
                 },
@@ -1170,9 +1184,7 @@ private struct GeometryAdjustmentPanel: View {
     let onAutoCrop: () -> Void
 
     private var isDisabled: Bool {
-        edit.isRotating || edit.isDeleting || edit.isSettingTone
-            || edit.isSettingColor || edit.isCropping || edit.isDebanding
-            || runIsActive || cropSession.isActive
+        edit.isWriting || runIsActive || cropSession.isActive
     }
 
     private var isCropAvailable: Bool {
@@ -1187,7 +1199,7 @@ private struct GeometryAdjustmentPanel: View {
                 help: "Rotate 90° counter-clockwise (⌘[)",
                 accessibilityLabel: "Rotate 90° counter-clockwise"
             ) {
-                Task { await edit.rotate(targets, clockwise: false) }
+                Task { await edit.rotate(targets, direction: .counterClockwise) }
             }
             geometryButton(
                 title: "Rotate 90° Clockwise",
@@ -1195,7 +1207,15 @@ private struct GeometryAdjustmentPanel: View {
                 help: "Rotate 90° clockwise (⌘])",
                 accessibilityLabel: "Rotate 90° clockwise"
             ) {
-                Task { await edit.rotate(targets, clockwise: true) }
+                Task { await edit.rotate(targets, direction: .clockwise) }
+            }
+            geometryButton(
+                title: "Rotate 180°",
+                systemImage: "arrow.clockwise.circle",
+                help: "Rotate 180°",
+                accessibilityLabel: "Rotate 180°"
+            ) {
+                Task { await edit.rotate(targets, direction: .halfTurn) }
             }
             geometryButton(
                 title: "Flip Horizontally",

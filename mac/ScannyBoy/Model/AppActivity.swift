@@ -41,13 +41,16 @@ final class AppActivity {
 
     /// Global busy: blocks most workspace chrome, but not the Capture sheet.
     var isBusy: Bool {
+        isBusyIgnoringSliderCommits || edit.isSettingTone || edit.isSettingColor
+    }
+
+    /// `isBusy` without a tone or colour commit in flight. The Edit stage
+    /// gates on this: the sliders stay live while their own commit runs (a
+    /// newer commit supersedes it) and the filmstrip stays selectable.
+    var isBusyIgnoringSliderCommits: Bool {
         run.isActive
-            || edit.isRotating
-            || edit.isDeleting
-            || edit.isDetectingScratches
-            || edit.isTogglingScratches
-            || edit.isDetectingSpots
-            || edit.isReviewingSpots
+            || edit.isWritingExceptSliderCommits
+            || edit.isSuggestingCrop
             || export.isExporting
             || rig.isCreating
             || configuration.isAttachingBaseFrame
@@ -55,6 +58,33 @@ final class AppActivity {
             || configuration.isSettingFilmKind
             || configuration.isSettingFilmStock
             || configuration.isValidating
+    }
+
+    /// What the status bar says about the work in flight, or nil when idle.
+    /// Edit progress first, since it is the most specific; the rest are
+    /// generic because those models do not report per-item progress here.
+    var statusText: String? {
+        if let progress = edit.progress, !progress.isSliderCommit { return progress.title }
+        if run.isActive { return "Converting…" }
+        if export.isExporting { return "Exporting…" }
+        if rig.isCreating { return "Creating rig…" }
+        if configuration.isAttachingBaseFrame
+            || configuration.isAttachingFlatFieldReference
+            || configuration.isSettingFilmKind
+            || configuration.isSettingFilmStock
+            || configuration.isValidating
+        {
+            return "Saving roll settings…"
+        }
+        if edit.isSuggestingCrop { return "Suggesting crop…" }
+        if edit.isWritingExceptSliderCommits { return "Applying edit…" }
+        return nil
+    }
+
+    /// Per-negative progress for the status bar, when the work reports it.
+    var statusProgress: (completed: Int, total: Int)? {
+        guard let progress = edit.progress, !progress.isSliderCommit else { return nil }
+        return (progress.completed, progress.total)
     }
 
     /// Whether roll-writing controls should be disabled for this roll.

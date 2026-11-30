@@ -296,7 +296,7 @@ struct CLICommandTests {
         let command = CLICommand.editRotate(
             roll: Self.out,
             negatives: ["neg-01", "neg-02"],
-            clockwise: false
+            direction: .counterClockwise
         )
         #expect(
             command.arguments == [
@@ -307,6 +307,19 @@ struct CLICommandTests {
                 "--direction", "ccw",
             ]
         )
+    }
+
+    @Test("edit rotate maps each direction to its --direction token")
+    func editRotateDirectionTokens() {
+        func direction(_ value: RotationDirection) -> String? {
+            let arguments = CLICommand.editRotate(
+                roll: Self.out, negatives: ["neg-01"], direction: value
+            ).arguments
+            return arguments.last
+        }
+        #expect(direction(.clockwise) == "cw")
+        #expect(direction(.counterClockwise) == "ccw")
+        #expect(direction(.halfTurn) == "180")
     }
 
     @Test("edit flip repeats --negative for each selected frame")
@@ -886,6 +899,34 @@ struct CLICommandTests {
                 from: CGPoint(x: 10, y: 10), to: CGPoint(x: 10, y: 50), in: size
             ) == nil
         )
+    }
+
+    @Test("the clear-base picture is fitted whole into the room the sheet has")
+    func baseFrameSheetFitsPictureWhole() {
+        let wide = BaseFrameRegionSheet.fittedSize(
+            of: CGSize(width: 2000, height: 1000), in: CGSize(width: 800, height: 800)
+        )
+        #expect(wide == CGSize(width: 800, height: 400))
+        let tall = BaseFrameRegionSheet.fittedSize(
+            of: CGSize(width: 1000, height: 2000), in: CGSize(width: 800, height: 800)
+        )
+        #expect(tall == CGSize(width: 400, height: 800))
+        // A small picture is enlarged to fill, not left tiny.
+        let small = BaseFrameRegionSheet.fittedSize(
+            of: CGSize(width: 100, height: 50), in: CGSize(width: 800, height: 800)
+        )
+        #expect(small == CGSize(width: 800, height: 400))
+        #expect(
+            BaseFrameRegionSheet.fittedSize(of: .zero, in: CGSize(width: 800, height: 800)) == .zero
+        )
+    }
+
+    @Test("the clear-base sheet is sized to fit inside the screen it opens on")
+    func baseFrameSheetIdealSizeFitsScreen() {
+        let screen = CGSize(width: 1440, height: 900)
+        let ideal = BaseFrameRegionSheet.idealPreviewAreaSize(in: screen)
+        #expect(ideal.width < screen.width)
+        #expect(ideal.height + 130 < screen.height)
     }
 
     // MARK: - Export downsampling
