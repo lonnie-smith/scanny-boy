@@ -138,6 +138,17 @@ struct CLICommandTests {
         )
     }
 
+    @Test("prepare passes the roll so the flat-field reference is applied")
+    func prepareCarriesRoll() {
+        let command = CLICommand.prepare(
+            input: Self.input,
+            files: ["a.NEF"],
+            out: Self.out,
+            roll: URL(fileURLWithPath: "/Volumes/Scans/roll-12-roll")
+        )
+        #expect(command.arguments.suffix(2) == ["--roll", "/Volumes/Scans/roll-12-roll"])
+    }
+
     @Test("--overwrite is absent unless the user confirmed the replacements")
     func overwriteIsOptIn() {
         let command = CLICommand.prepare(

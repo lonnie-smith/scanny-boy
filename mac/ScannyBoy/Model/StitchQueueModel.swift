@@ -497,7 +497,8 @@ final class StitchQueueModel {
             out: work,
             across: context.across,
             down: context.down,
-            rig: context.rigProfileID
+            rig: context.rigProfileID,
+            roll: context.rollURL
         )
         let result = await runCommand(id: id, command)
         progress.removeValue(forKey: id)
@@ -541,6 +542,7 @@ final class StitchQueueModel {
             across: context.across,
             down: context.down,
             rig: context.rigProfileID,
+            roll: context.rollURL,
             composeRoll: context.rollURL
         )
         var check: CheckResult?
