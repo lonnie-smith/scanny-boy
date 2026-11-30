@@ -165,6 +165,7 @@ framelog apply --roll DIR --ref UID --assignments JSON [--base-url URL]
 
 probe   --input DIR [--files ...] [--per-negative N | --grid AxD] [--out DIR] [--roll DIR] [--flatfield ID]
 prepare --input DIR --files ... --out DIR [--per-negative N | --grid AxD] [--jobs N] [--overwrite] [--flatfield ID]
+        [--compose-roll DIR]   # one 1x1 negative: + capture check + compose-only, one process
 stitch  --work DIR --roll DIR [--jobs N] [--overwrite] [--allow-partial]
         [--negatives ID ... | --compose-only] [--defer-roll-refresh]
         [--flatfield ID] [--no-auto-rotate]

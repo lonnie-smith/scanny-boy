@@ -42,8 +42,13 @@ def run_capture_check(
     rig_profile_id: str | None = None,
     emit: EmitFn = lambda _event: None,
     run_id: str = "capture-check",
+    verify_intermediates: bool = True,
 ) -> CaptureCheckOutcome:
-    """Run detection, matching, and the layout solve for one work folder."""
+    """Run detection, matching, and the layout solve for one work folder.
+
+    `verify_intermediates=False` skips re-hashing the intermediates, for a
+    caller that wrote them in this same process moments ago (`prepare
+    --compose-roll`)."""
     from scanny_boy import concurrency
     from scanny_boy.stitch_pipeline import (
         _solve_negative,
@@ -65,7 +70,8 @@ def run_capture_check(
             "the work manifest records no completed negatives to check",
         )
     group = groups[0]
-    _verify_intermediates(work_dir, group)
+    if verify_intermediates:
+        _verify_intermediates(work_dir, group)
 
     from scanny_boy import calibration
 

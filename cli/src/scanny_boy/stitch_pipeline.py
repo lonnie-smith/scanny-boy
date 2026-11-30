@@ -1490,6 +1490,7 @@ def _compose_group(
     cancel: CancellationToken,
     progress: _StitchProgress,
     on_warning,
+    frames: dict[str, np.ndarray] | None = None,
 ) -> _GroupCompose:
     """Solve one group, run `compose_negative` and write its artifact (or its
     failure artifact) to `<work>/.composed/<group_id>/`. Shared by `stitch
@@ -1548,6 +1549,12 @@ def _compose_group(
 
         def load_frame(name: str) -> np.ndarray:
             cancel.raise_if_cancelled()
+            # Frames the caller still holds from its own decode (`prepare
+            # --compose-roll`) stand in for the TIFF read: they are the
+            # very arrays the intermediates were written from. Popped, so
+            # each is released once `compose_negative` has consumed it.
+            if frames is not None and name in frames:
+                return frames.pop(name)
             return _read_intermediate(by_name[name])
 
         composed = compose_negative(
@@ -1631,6 +1638,8 @@ def run_compose(
     emit: EmitFn,
     rig_profile_id: str | None = None,
     allow_partial: bool = False,
+    frames: dict[str, np.ndarray] | None = None,
+    verify_intermediates: bool = True,
 ) -> StitchOutcome:
     """`stitch --compose-only`: the roll-independent half of a stitch,
     saved for the commit to reuse (docs/PARALLEL_STITCH_PLAN.md §3.2).
@@ -1645,7 +1654,14 @@ def run_compose(
 
     The returned outcome's `published` lists the groups composed, `failed`
     the groups that failed. A failed group also emits an `ErrorEvent` with
-    its code; the run then ends `partial` (exit 1), like a stitch."""
+    its code; the run then ends `partial` (exit 1), like a stitch.
+
+    `frames` and `verify_intermediates` are for a caller that has just
+    written the intermediates in this same process (`prepare
+    --compose-roll`): `frames` holds the decoded arrays keyed by
+    intermediate name, used in place of reading the TIFFs back, and
+    `verify_intermediates=False` skips re-hashing files whose hashes were
+    taken as they were written. The commit still verifies them."""
     work_dir = Path(work_dir)
     out_dir = Path(out_dir)
 
@@ -1681,8 +1697,9 @@ def run_compose(
             Code.WORK_MANIFEST_UNUSABLE,
             "the work manifest records no completed negatives to stitch",
         )
-    for group in groups:
-        _verify_intermediates(work_dir, group)
+    if verify_intermediates:
+        for group in groups:
+            _verify_intermediates(work_dir, group)
 
     if not repo.roll_registered(out_dir):
         raise StitchError(
@@ -1744,6 +1761,7 @@ def run_compose(
             cancel=cancel,
             progress=progress,
             on_warning=on_warning,
+            frames=frames,
         )
         if result.status == "cancelled":
             cancelled = True

@@ -284,6 +284,11 @@ class _GroupContext:
     ca_scales: tuple[float, float] | None
     progress: _ProgressReporter
     cancel: CancellationToken
+    # `run_convert(retain_frames=...)`'s dict: each finished frame's decoded
+    # uint16 array, keyed by its intermediate's file name, kept for a caller
+    # that composes in the same process instead of reading the TIFF back.
+    # None — the default — keeps nothing past the frame's own scope.
+    retained: dict[str, np.ndarray] | None = None
 
 
 def _validate_selection(
@@ -529,7 +534,8 @@ def _stage_one_frame(member: str, ctx: _GroupContext) -> _StagedFrame:
             model=settings.model,
         ),
     )
-    del pixels  # the array never leaves this frame's scope (section 3.8)
+    if ctx.retained is None:
+        del pixels  # the array never leaves this frame's scope (section 3.8)
     ctx.progress.advance(source_index, PipelineStep.WRITE_TIFF)
     ctx.cancel.raise_if_cancelled()
 
@@ -551,6 +557,13 @@ def _stage_one_frame(member: str, ctx: _GroupContext) -> _StagedFrame:
         ),
     )
     ctx.progress.advance(source_index, PipelineStep.ADD_METADATA)
+    if ctx.retained is not None:
+        # Only once the TIFF is complete, so a frame that failed is never
+        # retained. The array is exactly what the losslessly compressed
+        # intermediate holds, so composing from it is bit-identical to
+        # reading the file back.
+        ctx.retained[final_path.name] = np.ascontiguousarray(pixels)
+        del pixels
 
     return _StagedFrame(
         member=member,
@@ -706,6 +719,7 @@ def run_convert(
     rig_profile=None,
     flat_field_block: dict | None = None,
     grid: GridSpec | None = None,
+    retain_frames: dict[str, np.ndarray] | None = None,
 ) -> ConvertOutcome:
     """Validate the selection and output folder exactly as `probe` does,
     then convert every selected frame group by group. Raises
@@ -729,6 +743,12 @@ def run_convert(
     `rig_profile` supplies CA decode scales and geometry-frame validation;
     `flat_field_block` supplies the roll-invariant flat-field token recorded
     in `processing_params`.
+
+    `retain_frames`, when given, receives every successfully staged frame's
+    decoded uint16 array keyed by its intermediate's name (`IMG_0001.tif`),
+    so a caller composing in the same process need not read the TIFFs back.
+    It holds one full-resolution frame per frame converted: meant for a
+    single-frame negative, not a roll.
     """
     cancel = cancel if cancel is not None else CancellationToken()
 
@@ -895,6 +915,7 @@ def run_convert(
         "ca_scales": ca_scales,
         "progress": progress,
         "cancel": cancel,
+        "retained": retain_frames,
     }
 
     cancelled = False
