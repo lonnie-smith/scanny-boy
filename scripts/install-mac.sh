@@ -63,6 +63,17 @@ if git -C "$ROOT_DIR" rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
   exit 1
 fi
 
+# A failed build must not leave the bumped version behind: restore the
+# version files unless the release was recorded.
+RELEASED=0
+restore_versions() {
+  if [[ "$RELEASED" -ne 1 ]]; then
+    echo "Build failed; restoring version files to $CURRENT." >&2
+    git -C "$ROOT_DIR" checkout -- "$PYPROJECT" "$SPEC" "$PROJECT_YML" "$LOCKFILE"
+  fi
+}
+trap restore_versions EXIT
+
 echo "Version: $CURRENT -> $NEW_VERSION"
 sed -i '' "s/^version = \"$CURRENT\"$/version = \"$NEW_VERSION\"/" "$PYPROJECT"
 sed -E -i '' "s/(\"CFBundle(Short)?Version(String)?\": )\"[0-9.]+\"/\1\"$NEW_VERSION\"/" "$SPEC"
@@ -148,5 +159,6 @@ echo "Launch it from Finder, Spotlight, or: open -a \"$DEST_APP\""
 # that actually carry this version, then tag it.
 git -C "$ROOT_DIR" add -- "$PYPROJECT" "$SPEC" "$PROJECT_YML" "$LOCKFILE"
 git -C "$ROOT_DIR" commit -m "Release $TAG" -- "$PYPROJECT" "$SPEC" "$PROJECT_YML" "$LOCKFILE"
+RELEASED=1
 git -C "$ROOT_DIR" tag -a "$TAG" -m "ScannyBoy $NEW_VERSION"
 echo "Tagged $TAG (not pushed; run: git push origin $TAG)"

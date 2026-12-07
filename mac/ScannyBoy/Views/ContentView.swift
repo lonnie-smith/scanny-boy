@@ -48,7 +48,13 @@ struct ContentView: View {
     // both the sidebar and its toolbar absent from the view hierarchy.
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
+    /// `body` is three separate stages: one chain holding every modifier is
+    /// beyond what the type checker can solve in Release builds.
     var body: some View {
+        presentations(notificationHandlers(splitView))
+    }
+
+    private var splitView: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             RollSidebar(
                 library: library,
@@ -112,6 +118,10 @@ struct ContentView: View {
             keyboard.isBusy = isBusy
         }
         .onAppear(perform: installKeyboardState)
+    }
+
+    private func notificationHandlers(_ content: some View) -> some View {
+        content
         .onReceive(NotificationCenter.default.publisher(for: .scannyBoySelectAll)) { _ in
             guard keyboard.canSelectAll else { return }
             if let intake = presentedIntake {
@@ -204,6 +214,10 @@ struct ContentView: View {
             else { return }
             model.applyGridDimensions(from: profile)
         }
+    }
+
+    private func presentations(_ content: some View) -> some View {
+        content
         .sheet(isPresented: $isPresentingRestitch) {
             RestitchSheet(
                 run: run,
