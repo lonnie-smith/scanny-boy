@@ -24,6 +24,7 @@ enum CatalogueDragSupport {
         return names
     }
 
+    @MainActor
     static func loadFileURL(from provider: NSItemProvider) async -> URL? {
         await withCheckedContinuation { continuation in
             if provider.canLoadObject(ofClass: URL.self) {
