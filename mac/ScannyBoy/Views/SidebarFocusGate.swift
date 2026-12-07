@@ -50,12 +50,12 @@ struct SidebarFocusGate: NSViewRepresentable {
             }
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
                 [weak self] event in
-                self?.mouseDown(event)
+                self?.handleMouseDown(event)
                 return event
             }
         }
 
-        private func mouseDown(_ event: NSEvent) {
+        private func handleMouseDown(_ event: NSEvent) {
             guard let table, let window, event.window === window else { return }
             let region = table.enclosingScrollView ?? table
             let point = region.convert(event.locationInWindow, from: nil)
