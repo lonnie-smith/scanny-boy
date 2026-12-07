@@ -42,6 +42,8 @@ struct RollSidebar: View {
                     }
             }
         }
+        // The roll list takes the arrow keys only after a deliberate click.
+        .background(SidebarFocusGate())
         .overlay {
             if library.isScanning, sortedRolls.isEmpty {
                 VStack(spacing: 8) {

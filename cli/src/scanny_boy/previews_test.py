@@ -656,6 +656,43 @@ def test_render_region_clamps_against_the_display_bounds(tmp_path):
     assert rect == (33, 61, 7, 3)
 
 
+def test_render_region_of_a_mono_tiff_ignores_the_roll_camera_matrix(tmp_path):
+    """B&W film shot on a colour camera: the roll carries a camera matrix but
+    the published TIFF is single-channel, and `render_positive_float` refuses
+    a matrix for mono. The region must render (as the managed preview does,
+    choosing its matrix by channel count) rather than fail the 1:1 zoom."""
+    from scanny_boy.previews import render_region
+
+    mono = (np.arange(40 * 64, dtype=np.uint16).reshape(40, 64) * 137) % 60000
+    import tifffile
+
+    tiff_path = tmp_path / "mono.tif"
+    tifffile.imwrite(
+        tiff_path,
+        mono,
+        photometric="minisblack",
+        compression="deflate",
+        predictor=True,
+        maxworkers=1,
+        metadata=None,
+    )
+    destination = tmp_path / "region.png"
+
+    rect = render_region(
+        tiff_path,
+        8,
+        4,
+        32,
+        24,
+        matrix=np.eye(3, dtype=np.float32),
+        destination=destination,
+    )
+
+    assert rect == (8, 4, 32, 24)
+    stored = cv2.imread(str(destination), cv2.IMREAD_UNCHANGED)
+    assert stored.shape == (24, 32, 3)
+
+
 def test_render_region_rejects_an_empty_region(tmp_path):
     import pytest
 

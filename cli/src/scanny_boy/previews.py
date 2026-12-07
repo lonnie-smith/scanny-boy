@@ -1521,10 +1521,24 @@ def render_region(
             ),
             origin=(deband_rect[0], deband_rect[1]),
         )
+    if crop.shape[:2] != (rect[3], rect[2]):
+        # `scratches.apply` and `deband.apply` pass a single-channel image
+        # through untouched, margins and all: cut the requested rect back
+        # out of the widened read.
+        crop = crop[
+            rect[1] - read_rect[1] : rect[1] - read_rect[1] + rect[3],
+            rect[0] - read_rect[0] : rect[0] - read_rect[0] + rect[2],
+        ]
     if flipped_horizontally:
         crop = np.ascontiguousarray(crop[:, ::-1])
     if r:
         crop = np.ascontiguousarray(np.rot90(crop, k=r))
+    if crop.ndim == 2 or crop.shape[2] == 1:
+        # A mono TIFF takes no colour matrix (`render_positive_float`
+        # refuses one) — the managed preview picks its matrix by channel
+        # count for the same reason, and the roll's camera matrix is present
+        # whenever the camera was colour, B&W film or not.
+        matrix = None
     if destination is not None:
         _encode_display_region(
             _promote_to_rgb(crop),
