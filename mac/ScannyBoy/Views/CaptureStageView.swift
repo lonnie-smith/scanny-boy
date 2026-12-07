@@ -34,9 +34,18 @@ struct CaptureStageView: View {
                 flatFieldReferenceSection.disabled(isRollLocked)
                 baseFrameSection.disabled(isRollLocked)
                 leftoverSection.disabled(isRollLocked)
+            }
+            .formStyle(.grouped)
+
+            // Pinned below the scrolling setup form, so progress updates
+            // elsewhere never scroll the captured frames out of view.
+            Divider()
+            Form {
                 sequenceSection.disabled(isRollLocked)
             }
             .formStyle(.grouped)
+            .frame(minHeight: 220, idealHeight: 340, maxHeight: .infinity)
+            .layoutPriority(1)
 
             if !stitchQueue.negatives(for: capture.rollURL).isEmpty {
                 CaptureQueueList(
@@ -131,13 +140,6 @@ struct CaptureStageView: View {
             .focusable()
             .focusEffectDisabled()
             .focused($captureFocused)
-            .onKeyPress(.space) {
-                guard captureFocused, !AppKeyboard.isTextInputFirstResponder(),
-                      !capture.focusAssist.isOpen
-                else { return .ignored }
-                capture.handleSpace()
-                return .handled
-            }
             .onKeyPress("f") {
                 guard captureFocused, !AppKeyboard.isTextInputFirstResponder() else { return .ignored }
                 guard capture.isSessionOpen else { return .ignored }
@@ -659,6 +661,9 @@ struct CaptureStageView: View {
             Label(playPauseTitle, systemImage: playPauseSymbol)
         }
         .buttonStyle(.borderedProminent)
+        // A window-level Space shortcut, so it fires whichever control holds
+        // keyboard focus (Done used to take it after each press).
+        .keyboardShortcut(.space, modifiers: [])
         .disabled(!capture.canToggleSequence)
         .help(capture.startBlockedReason ?? playPauseTitle)
     }

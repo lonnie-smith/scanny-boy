@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The two ways a roll gains negatives. Neither is a workspace tab: each is
@@ -69,6 +70,7 @@ struct RollIntakeSheet: View {
             minWidth: 760, idealWidth: 960, maxWidth: .infinity,
             minHeight: 560, idealHeight: 760, maxHeight: .infinity
         )
+        .background(SheetResizability())
         // Esc would otherwise close the sheet past `canClose`. Capture never
         // closes on Esc at all: there Esc stops a sequence (§3.2).
         .interactiveDismissDisabled(intake.kind == .capture || !canClose)
@@ -118,6 +120,9 @@ struct RollIntakeSheet: View {
                 .keyboardShortcut(doneShortcut)
                 .disabled(!canClose)
                 .help(closeHelp)
+                // Never a focus target during capture: Space belongs to the
+                // capture button.
+                .focusable(intake.kind != .capture)
                 .accessibilityIdentifier("rollIntakeDoneButton")
         }
         .padding()
@@ -229,5 +234,20 @@ struct RollIntakePresentation<SheetContent: View>: ViewModifier {
             .sheet(item: $presentedIntake) { intake in
                 sheet(intake)
             }
+    }
+}
+
+/// SwiftUI sheets on macOS open at their ideal size and a fixed frame; this
+/// marks the hosting window resizable so the min/ideal/max frame on
+/// `RollIntakeSheet` actually takes effect.
+private struct SheetResizability: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { ResizableProbe() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class ResizableProbe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.styleMask.insert(.resizable)
+        }
     }
 }
