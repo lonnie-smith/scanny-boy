@@ -263,13 +263,13 @@ struct AppKeyboardCommands: Commands {
             Button("Previous Negative") {
                 AppKeyboard.post(.scannyBoySelectPrevious)
             }
-            .keyboardShortcut(.leftArrow)
+            .keyboardShortcut(.leftArrow, modifiers: [])
             .disabled(!keyboard.canNavigate)
 
             Button("Next Negative") {
                 AppKeyboard.post(.scannyBoySelectNext)
             }
-            .keyboardShortcut(.rightArrow)
+            .keyboardShortcut(.rightArrow, modifiers: [])
             .disabled(!keyboard.canNavigate)
 
             Divider()
