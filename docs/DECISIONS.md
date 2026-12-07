@@ -1395,6 +1395,19 @@ locates the incursion, the rectangle clears it (§0.3 — after the mask, the
 residual floor-setting cells were 100% within 60 cells of the region's
 edge, on all three negatives measured).
 
+**A lobe that reaches deep into the frame is scene, not carrier**
+(2026-12-06). The valley statistic only says the dense tail has a second
+mode; a sky meeting the film edge makes one too, and border connectivity
+does not refuse it. On the Dec 6 roll a sky and two specular rail lines
+inset a frame to nothing and failed its stitch three times, and a replay
+over the library found 12 of 40 detections were scene content (skies,
+walls, floors) silently withheld from the meters. Every real carrier was
+at most ~46 cells deep and every false positive 73+, so any seeded border
+component deeper than `FILM_EXTENT_MAX_BAND_DEPTH_CELLS` (64) makes the
+whole pass a no-op. The accepted cost: a real carrier sharing its density
+lobe with such a scene goes undetected, leaving the floor as it was before
+this pass existed.
+
 **Nothing here crops output.** Like the analysis region it refines, the
 film-extent rect restricts the meters only; `valid_rect` and
 `coverage_fraction` remain the machine-readable coverage answer. And the

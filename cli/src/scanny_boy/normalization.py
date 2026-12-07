@@ -1011,6 +1011,18 @@ FILM_EXTENT_MAX_STEPS = 24
 # to begin with. The worst case measured was 90.7% kept, on _DSC5215's
 # four-edge carrier -- so this gate sits far from anything observed.
 FILM_EXTENT_MIN_REGION_FRACTION = 0.50
+# The deepest a carrier band reaches into the region, in grid cells, before
+# the lobe is called scene content: 64 cells is 2.3 mm at the reference rig
+# (DENSE_BORDER_MAX_WIDTH_CELLS' 33 cells = 1.2 mm). A component's depth is
+# its deepest cell's distance from the *nearest* edge of the region's
+# bounding box, so an L-shaped band along two edges stays shallow. Measured
+# over the library at 2026-12-06: every real carrier was at most ~46 cells
+# deep (insets include margin and convergence), and the documented deepest
+# incursion is 48 cells (_DSC5215); the 12 scene false positives -- skies,
+# walls, floors, specular rails -- were all 73+ cells deep, and on the
+# Dec 6 roll's 20261206-222433 a sky (101 deep) and two rail lines (390
+# deep) inset the region to nothing.
+FILM_EXTENT_MAX_BAND_DEPTH_CELLS = 64
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1100,6 +1112,19 @@ def _keep_bbox(keep: np.ndarray) -> tuple[int, int, int, int]:
     rows = np.nonzero(keep.any(axis=1))[0]
     cols = np.nonzero(keep.any(axis=0))[0]
     return int(rows[0]), int(rows[-1]), int(cols[0]), int(cols[-1])
+
+
+def _component_depth(component: np.ndarray, bbox: tuple[int, int, int, int]) -> int:
+    """How far `component` reaches into the region: its deepest cell's
+    distance from the nearest edge of `bbox` (as `_keep_bbox` returns it).
+    Nearest-edge, like `per_edge_insets`, so a band along two edges -- an
+    L at a carrier corner -- is as shallow as its thickness."""
+    rows, cols = np.nonzero(component)
+    r0, r1, c0, c1 = bbox
+    nearest = np.minimum(
+        np.minimum(rows - r0, r1 - rows), np.minimum(cols - c0, c1 - cols)
+    )
+    return int(nearest.max())
 
 
 def per_edge_insets(keep: np.ndarray, mask: np.ndarray) -> tuple[int, int, int, int]:
@@ -1262,7 +1287,14 @@ def withhold_non_film(
     in frame must reach it. `withhold_non_film` returns `keep` unchanged
     with `FilmExtent(detected=False, ...)` when `_find_valley` returns
     None, or no seed cell survives, or no component contains both a seed
-    and a border cell.
+    and a border cell -- or when any such component reaches deeper than
+    `FILM_EXTENT_MAX_BAND_DEPTH_CELLS`. That last is the band-shape gate:
+    a carrier is a thin edge-parallel band, so a border-touching lobe that
+    reaches deep into the frame is the scene's own dense content (a sky,
+    a wall, a specular rail running off the edge), and the whole lobe is
+    left to the meters rather than any piece of it inset away. The known
+    cost: a real carrier sharing its density lobe with such a scene goes
+    undetected, which leaves the floor as it was before this pass existed.
 
     The pass never crops output: like the analysis region it refines, it
     restricts the meters only. Raises `NormalizationError` when the
@@ -1300,9 +1332,15 @@ def withhold_non_film(
     count, labels = cv2.connectedComponents(loose.astype(np.uint8), connectivity=8)
     border = _region_border(keep)
     mask = np.zeros(keep.shape, dtype=bool)
+    bbox = _keep_bbox(keep)
     for label in range(1, count):
         component = labels == label
         if (component & seed).any() and (component & border).any():
+            if _component_depth(component, bbox) > FILM_EXTENT_MAX_BAND_DEPTH_CELLS:
+                # The lobe reaches deeper than any carrier band: it is the
+                # scene's own dense content (a sky meeting the film edge),
+                # and its shallow pieces are indistinguishable from it.
+                return keep, empty
             mask |= component
     if not mask.any():
         return keep, empty
@@ -2011,6 +2049,7 @@ def build_params() -> dict:
         "film_extent_convergence_delta": FILM_EXTENT_CONVERGENCE_DELTA,
         "film_extent_max_steps": FILM_EXTENT_MAX_STEPS,
         "film_extent_min_region_fraction": FILM_EXTENT_MIN_REGION_FRACTION,
+        "film_extent_max_band_depth_cells": FILM_EXTENT_MAX_BAND_DEPTH_CELLS,
         "dense_border_anchor_percentile": DENSE_BORDER_ANCHOR_PERCENTILE,
         "dense_border_tolerance": DENSE_BORDER_TOLERANCE,
         "dense_border_min_area_cells": DENSE_BORDER_MIN_AREA_CELLS,
