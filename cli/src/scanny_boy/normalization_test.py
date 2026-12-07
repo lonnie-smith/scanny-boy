@@ -845,9 +845,13 @@ def test_film_extent_region_below_the_fraction_gate_still_applies():
     that is more than half non-film has a floor that is certainly wrong —
     it applies and records the fraction. The warning is the stitch stage's."""
     rng = np.random.default_rng(5)
-    height = width = 400
+    height = width = 200
     luma = rng.uniform(-0.95, -0.85, (height, width)).astype(np.float32)
-    luma[:140, :260] = rng.normal(-3.0, 0.15, (140, 260)).astype(np.float32)
+    # Carrier on two edges, each band as deep as the band-shape gate
+    # allows: an L, shallow by nearest-edge depth.
+    depth = nz.FILM_EXTENT_MAX_BAND_DEPTH_CELLS - 4
+    luma[:depth] = rng.normal(-3.0, 0.15, (depth, width)).astype(np.float32)
+    luma[:, :depth] = rng.normal(-3.0, 0.15, (height, depth)).astype(np.float32)
     grid = _colour(luma)
     keep = np.ones(grid.shape[:2], dtype=bool)
 
@@ -855,6 +859,62 @@ def test_film_extent_region_below_the_fraction_gate_still_applies():
     assert extent.detected
     assert extent.region_fraction < nz.FILM_EXTENT_MIN_REGION_FRACTION
     assert new_keep.any()
+
+
+def test_film_extent_deep_scene_lobe_is_not_a_carrier():
+    """The band-shape gate (Dec 6 roll, 20261206-222433): a sky -- the
+    densest content on the negative -- meets the bottom edge and forms a
+    second dense mode, and specular rail lines of the same density run off
+    the top edge. Both touch the border and seed components, but they
+    reach far deeper than any carrier band, so the lobe is scene content
+    and the pass is a no-op, instead of insetting the region to nothing."""
+    rng = np.random.default_rng(11)
+    luma = _carrier_grid(height=600, width=600)
+    # The sky: a ragged dense region along the bottom edge, ~100 rows deep.
+    sky_top = (500 + 30 * np.sin(np.linspace(0, 6, 600))).astype(int)
+    for col, top in enumerate(sky_top):
+        luma[top:, col] = rng.normal(-2.0, 0.05, 600 - top)
+    # Two thin rail lines from the top edge reaching ~180 rows in.
+    for start in (150, 170):
+        for row in range(180):
+            luma[row, start + row // 3 : start + row // 3 + 2] = -2.0
+    grid = _colour(luma)
+    keep = np.ones(grid.shape[:2], dtype=bool)
+
+    assert nz._find_valley(nz.luma_of_log(grid), keep) is not None
+    new_keep, extent = nz.withhold_non_film(grid, keep)
+    assert not extent.detected
+    assert extent.insets == (0, 0, 0, 0)
+    assert np.array_equal(new_keep, keep)
+
+
+def test_film_extent_band_at_the_depth_limit_is_still_a_carrier():
+    """The gate's boundary: a band exactly FILM_EXTENT_MAX_BAND_DEPTH_CELLS
+    deep is still a carrier, and one cell deeper is not."""
+    rng = np.random.default_rng(7)
+    for extra, detected in ((0, True), (1, False)):
+        # Tall enough that the film, not the band, is the histogram mode.
+        luma = _carrier_grid(height=1000)
+        # Cells 0..depth from the edge, so the deepest is `depth` away.
+        rows = nz.FILM_EXTENT_MAX_BAND_DEPTH_CELLS + extra + 1
+        luma[:rows] = rng.normal(-3.2, 0.02, (rows, luma.shape[1])).astype(
+            np.float32
+        )
+        grid = _colour(luma)
+        keep = np.ones(grid.shape[:2], dtype=bool)
+        _new_keep, extent = nz.withhold_non_film(grid, keep)
+        assert extent.detected is detected
+
+
+def test_component_depth_is_nearest_edge():
+    """An L along two edges is as deep as its thickness, not its length."""
+    component = np.zeros((100, 100), dtype=bool)
+    component[:10, :] = True
+    component[:, :10] = True
+    assert nz._component_depth(component, (0, 99, 0, 99)) == 9
+    blob = np.zeros((100, 100), dtype=bool)
+    blob[40:60, 0:50] = True  # touches the left edge, 49 cells in
+    assert nz._component_depth(blob, (0, 99, 0, 99)) == 49
 
 
 def test_film_extent_region_below_viability_raises():
@@ -1227,6 +1287,10 @@ def test_build_params_carries_every_constant_and_the_format_version():
     )
     assert params["film_extent_convergence_delta"] == nz.FILM_EXTENT_CONVERGENCE_DELTA
     assert params["film_extent_max_steps"] == nz.FILM_EXTENT_MAX_STEPS
+    assert (
+        params["film_extent_max_band_depth_cells"]
+        == nz.FILM_EXTENT_MAX_BAND_DEPTH_CELLS
+    )
     assert (
         params["film_extent_min_region_fraction"] == nz.FILM_EXTENT_MIN_REGION_FRACTION
     )
