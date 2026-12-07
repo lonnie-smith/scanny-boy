@@ -34,7 +34,6 @@ struct SidebarFocusGate: NSViewRepresentable {
             DispatchQueue.main.async { [weak self] in self?.attach() }
         }
 
-        deinit { if let monitor { NSEvent.removeMonitor(monitor) } }
 
         private func removeMonitor() {
             if let monitor { NSEvent.removeMonitor(monitor) }
