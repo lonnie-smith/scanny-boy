@@ -1,6 +1,6 @@
 [project]
 name = "scanny-boy"
-version = "0.4.0"
+version = "0.5.0"
 description = "Scanny Boy CLI"
 requires-python = ">=3.13,<3.14"
 dependencies = [
