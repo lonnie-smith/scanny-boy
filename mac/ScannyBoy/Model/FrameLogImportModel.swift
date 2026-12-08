@@ -7,7 +7,7 @@ import Observation
 /// argv. See docs/METADATA_IMPORT_PLAN.md section 6.2.
 @MainActor
 @Observable
-final class FrameLogImportModel {
+final class FrameLogImportModel: Identifiable {
     enum Phase: Sendable, Equatable {
         case choosingRoll
         case loading
