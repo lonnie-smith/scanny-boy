@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
 # Builds a Release ScannyBoy.app and installs it into /Applications.
 #
-#   ./scripts/install-mac.sh patch|minor|major
+#   ./scripts/install-mac.sh
 #
-# The one required argument says which part of the version to increment. The
-# new version is written to cli/pyproject.toml, cli/packaging/scanny_boy.spec
-# and mac/project.yml before the build, so the app, its CLI helper and the
-# toolbar label all agree. The app is always installed into /Applications, and
-# any previously installed copy there is removed first. After a successful
-# install the version bump is committed and tagged vX.Y.Z (only the version
-# files and the lockfile are committed; other working-tree changes are left alone).
+# Installs whatever version is currently in cli/pyproject.toml; it never bumps
+# the version, commits or tags. The installed version is printed at the end.
+# The app is always installed into /Applications, and any previously installed
+# copy there is removed first.
 #
 # Set SIGN_IDENTITY to re-sign the installed app with a stable identity (for
 # example "Apple Development: Name (TEAMID)"). Ad-hoc signatures change on
@@ -29,59 +26,19 @@ LEGACY_APP="$HOME/Applications/ScannyBoy.app"
 BUILT_APP="$BUILD_DIR/Build/Products/Release/ScannyBoy.app"
 DEST_APP="$DEST_DIR/ScannyBoy.app"
 
-if [[ $# -ne 1 ]]; then
-  echo "usage: $0 major|minor|patch" >&2
+if [[ $# -ne 0 ]]; then
+  echo "usage: $0" >&2
   exit 2
 fi
-BUMP="$1"
 
 PYPROJECT="$ROOT_DIR/cli/pyproject.toml"
-SPEC="$ROOT_DIR/cli/packaging/scanny_boy.spec"
-PROJECT_YML="$ROOT_DIR/mac/project.yml"
-LOCKFILE="$ROOT_DIR/cli/uv.lock"
 
-CURRENT="$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' "$PYPROJECT" | head -n 1)"
-if [[ -z "$CURRENT" ]]; then
+VERSION="$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' "$PYPROJECT" | head -n 1)"
+if [[ -z "$VERSION" ]]; then
   echo "error: no x.y.z version found in $PYPROJECT" >&2
   exit 1
 fi
-IFS=. read -r MAJOR MINOR PATCH <<<"$CURRENT"
-case "$BUMP" in
-  major) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
-  minor) MINOR=$((MINOR + 1)); PATCH=0 ;;
-  patch) PATCH=$((PATCH + 1)) ;;
-  *)
-    echo "usage: $0 major|minor|patch" >&2
-    exit 2
-    ;;
-esac
-NEW_VERSION="$MAJOR.$MINOR.$PATCH"
-
-TAG="v$NEW_VERSION"
-if git -C "$ROOT_DIR" rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-  echo "error: git tag $TAG already exists" >&2
-  exit 1
-fi
-
-# A failed build must not leave the bumped version behind: restore the
-# version files unless the release was recorded.
-RELEASED=0
-restore_versions() {
-  if [[ "$RELEASED" -ne 1 ]]; then
-    echo "Build failed; restoring version files to $CURRENT." >&2
-    git -C "$ROOT_DIR" checkout -- "$PYPROJECT" "$SPEC" "$PROJECT_YML" "$LOCKFILE"
-  fi
-}
-trap restore_versions EXIT
-
-echo "Version: $CURRENT -> $NEW_VERSION"
-sed -i '' "s/^version = \"$CURRENT\"$/version = \"$NEW_VERSION\"/" "$PYPROJECT"
-sed -E -i '' "s/(\"CFBundle(Short)?Version(String)?\": )\"[0-9.]+\"/\1\"$NEW_VERSION\"/" "$SPEC"
-sed -E -i '' "s/(CFBundle(Short)?Version(String)?: )\"[0-9.]+\"/\1\"$NEW_VERSION\"/" "$PROJECT_YML"
-
-# uv.lock records the project's own version, and CI runs `uv sync --locked`,
-# so the lockfile must move with it.
-(cd "$ROOT_DIR/cli" && uv lock)
+echo "Version: $VERSION"
 
 "$ROOT_DIR/scripts/build-cli.sh"
 
@@ -154,11 +111,4 @@ codesign --verify --deep --strict "$DEST_APP"
 echo
 echo "Installed $DEST_APP"
 echo "Launch it from Finder, Spotlight, or: open -a \"$DEST_APP\""
-
-# Record the release: commit the version bump so the tag points at sources
-# that actually carry this version, then tag it.
-git -C "$ROOT_DIR" add -- "$PYPROJECT" "$SPEC" "$PROJECT_YML" "$LOCKFILE"
-git -C "$ROOT_DIR" commit -m "Release $TAG" -- "$PYPROJECT" "$SPEC" "$PROJECT_YML" "$LOCKFILE"
-RELEASED=1
-git -C "$ROOT_DIR" tag -a "$TAG" -m "ScannyBoy $NEW_VERSION"
-echo "Tagged $TAG (not pushed; run: git push origin $TAG)"
+echo "Installed version: $VERSION"
