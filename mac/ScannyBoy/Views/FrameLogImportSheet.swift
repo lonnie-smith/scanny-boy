@@ -440,8 +440,10 @@ struct FrameLogImportPresentation: ViewModifier {
     /// Whether no other sheet is up; supplied by `ContentView`.
     let canPresent: () -> Bool
 
+    /// The sheet is driven by this alone (`.sheet(item:)`): a separate
+    /// presented flag could be up while the model was still nil, which showed
+    /// as an empty sheet.
     @State private var importModel: FrameLogImportModel?
-    @State private var isPresented = false
 
     func body(content: Content) -> some View {
         content
@@ -456,24 +458,21 @@ struct FrameLogImportPresentation: ViewModifier {
             ) { _ in
                 present()
             }
-            .sheet(isPresented: $isPresented, onDismiss: { importModel = nil }) {
-                sheetContent
+            .sheet(item: $importModel) { model in
+                sheet(for: model)
             }
     }
 
-    @ViewBuilder
-    private var sheetContent: some View {
-        if let importModel {
-            FrameLogImportSheet(
-                model: importModel,
-                negativesByID: Dictionary(
-                    (edit.roll?.negatives ?? []).map { ($0.negativeID, $0) },
-                    uniquingKeysWith: { first, _ in first }
-                ),
-                cameraColor: edit.roll?.cameraColor,
-                highlightLock: edit.roll?.highlightLock
-            )
-        }
+    private func sheet(for model: FrameLogImportModel) -> some View {
+        FrameLogImportSheet(
+            model: model,
+            negativesByID: Dictionary(
+                (edit.roll?.negatives ?? []).map { ($0.negativeID, $0) },
+                uniquingKeysWith: { first, _ in first }
+            ),
+            cameraColor: edit.roll?.cameraColor,
+            highlightLock: edit.roll?.highlightLock
+        )
     }
 
     @MainActor
@@ -486,7 +485,7 @@ struct FrameLogImportPresentation: ViewModifier {
     @MainActor
     private func present() {
         refreshToken()
-        guard !isPresented,
+        guard importModel == nil,
             keyboard.canImportFromFrameLog,
             canPresent(),
             let rollURL = edit.rollURL,
@@ -501,6 +500,5 @@ struct FrameLogImportPresentation: ViewModifier {
                 await edit.adoptImportedManifest(manifest, for: rollURL)
             }
         )
-        isPresented = true
     }
 }
