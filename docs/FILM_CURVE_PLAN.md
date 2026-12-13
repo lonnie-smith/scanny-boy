@@ -123,7 +123,7 @@ rejection of injected non-target patches.
 ## 2. Chunk 2 — storage and the CLI noun
 
 `FilmCurveProfile`: `profile_id`, `name`, `film` (the stock label, matching
-the existing `film` catalogue field), `rig_profile_id`, `scanny_boy_version`,
+the existing `film` catalogue field), `rig_profile_id`, `negative_space_version`,
 `created_at`, `curves`, `report`. One Alembic revision adding
 `film_curve_profiles`; `save` / `list` / `load` / `delete` /
 `rolls_using_film_curve_profile` in `library/repo.py`; a

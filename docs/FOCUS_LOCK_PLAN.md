@@ -360,7 +360,7 @@ No test touches a camera.
   - starting a negative clears the history, and closing focus assist does
     not;
   - the lock state survives a check shot's live view restart.
-- **Score choice (slow tier)**: a `SCANNY_BOY_SLOW_TESTS` test that reads the
+- **Score choice (slow tier)**: a `NEGATIVE_SPACE_SLOW_TESTS` test that reads the
   ignored sweep recordings and asserts the chosen score's peak-over-jitter
   ratio and peak frame, so a later change to `FocusScore` is checked against
   real frames.

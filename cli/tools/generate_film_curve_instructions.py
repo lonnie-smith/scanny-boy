@@ -494,7 +494,7 @@ doc = SimpleDocTemplate(
     topMargin=0.85 * inch,
     bottomMargin=0.85 * inch,
     title="Shooting a film-curve test roll",
-    author="scanny-boy",
+    author="negative-space",
 )
 
 
@@ -502,7 +502,7 @@ def footer(canvas, doc_):
     canvas.saveState()
     canvas.setFont("Helvetica", 8)
     canvas.setFillColor(INK2)
-    canvas.drawString(0.95 * inch, 0.55 * inch, "scanny-boy — film-curve test roll")
+    canvas.drawString(0.95 * inch, 0.55 * inch, "negative-space — film-curve test roll")
     canvas.drawRightString(letter[0] - 0.95 * inch, 0.55 * inch, f"{doc_.page}")
     canvas.restoreState()
 

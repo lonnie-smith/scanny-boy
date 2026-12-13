@@ -119,7 +119,7 @@ as in `scratches.py`. The stored correction is converted back to `val`
 units per channel, so replay is a plain subtraction. The op carries the
 spans (§4), so replay can also judge the protection weight in log10.
 
-Module: `cli/src/scanny_boy/deband.py`, a leaf importing only `numpy`,
+Module: `cli/src/negative_space/deband.py`, a leaf importing only `numpy`,
 `scipy.ndimage`, `cv2` and `normalization`.
 
 Everything below is written for the vertical axis ("bands vary along the

@@ -44,8 +44,8 @@ import cv2
 import numpy as np
 import tifffile
 
-from scanny_boy import color, previews, spots
-from scanny_boy.roll_manifest import load_roll_manifest
+from negative_space import color, previews, spots
+from negative_space.roll_manifest import load_roll_manifest
 
 # Crops per contact sheet (a 6x6 tile) and the margin each crop grows by,
 # so a spot is judged with its surroundings in frame.

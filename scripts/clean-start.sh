@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Clean start: remove the library database and every registered roll/output
-# folder, so the next run behaves as if ScannyBoy had never been used.
+# folder, so the next run behaves as if NegativeSpace had never been used.
 #
 # What gets removed:
 #   1. Registered roll folders (from the `rolls` table in the library DB),
-#      including any `*.scanny-staging` crash-recovery dirs inside them.
+#      including any `*.negative-space-staging` crash-recovery dirs inside them.
 #   2. The library database itself, plus its `-wal`/`-shm` files.
 #
 # Which database: by default the DEVELOPMENT one,
-# `~/Library/Application Support/ScannyBoy-Dev/library.db` — the one Debug
+# `~/Library/Application Support/NegativeSpace-Dev/library.db` — the one Debug
 # builds and source runs use. The installed app's real library
-# (`.../ScannyBoy/library.db`) is only touched with `--production`.
-# `SCANNY_BOY_LIBRARY_DB` overrides the path in either mode.
+# (`.../NegativeSpace/library.db`) is only touched with `--production`.
+# `NEGATIVE_SPACE_LIBRARY_DB` overrides the path in either mode.
 #
 # Roll folders are deleted in full. If you keep irreplaceable source scans
 # (NEFs) inside a roll folder, move them out first — the script lists every
@@ -24,11 +24,11 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 ASSUME_YES=false
-SUPPORT_DIR_NAME="ScannyBoy-Dev"
+SUPPORT_DIR_NAME="NegativeSpace-Dev"
 for arg in "$@"; do
 	case "$arg" in
 		-y | --yes) ASSUME_YES=true ;;
-		--production) SUPPORT_DIR_NAME="ScannyBoy" ;;
+		--production) SUPPORT_DIR_NAME="NegativeSpace" ;;
 		*)
 			echo "usage: $0 [-y] [--production]" >&2
 			exit 2
@@ -36,14 +36,14 @@ for arg in "$@"; do
 	esac
 done
 
-DB_PATH="${SCANNY_BOY_LIBRARY_DB:-$HOME/Library/Application Support/$SUPPORT_DIR_NAME/library.db}"
+DB_PATH="${NEGATIVE_SPACE_LIBRARY_DB:-$HOME/Library/Application Support/$SUPPORT_DIR_NAME/library.db}"
 
 # The override may point at a differently named file; -wal/-shm always sit
 # beside it with the same stem.
 DB_SIDECARS=("${DB_PATH}-wal" "${DB_PATH}-shm")
 
-echo "ScannyBoy clean start"
-if [[ "$SUPPORT_DIR_NAME" == "ScannyBoy" && -z "${SCANNY_BOY_LIBRARY_DB:-}" ]]; then
+echo "NegativeSpace clean start"
+if [[ "$SUPPORT_DIR_NAME" == "NegativeSpace" && -z "${NEGATIVE_SPACE_LIBRARY_DB:-}" ]]; then
 	echo "  *** PRODUCTION data: this is the library the installed app uses. ***"
 fi
 echo "  Database:      $DB_PATH"
@@ -64,7 +64,7 @@ if [[ ${#ROLL_FOLDERS[@]} -gt 0 ]]; then
 		[[ -d "$folder" ]] || continue
 		while IFS= read -r -d '' staging; do
 			STAGING_DIRS+=("$staging")
-		done < <(find "$folder" -type d -name '*.scanny-staging' -print0 2>/dev/null)
+		done < <(find "$folder" -type d \( -name '*.negative-space-staging' -o -name '*.scanny-staging' \) -print0 2>/dev/null)
 	done
 fi
 

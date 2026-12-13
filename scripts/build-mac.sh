@@ -12,4 +12,4 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR/mac"
 xcodegen generate
 
-open "$ROOT_DIR/mac/ScannyBoy.xcodeproj"
+open "$ROOT_DIR/mac/NegativeSpace.xcodeproj"

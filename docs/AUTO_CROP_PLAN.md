@@ -160,7 +160,7 @@ Orientation is never taken from the table:
 
 ---
 
-## 2. The new module: `cli/src/scanny_boy/auto_crop.py`
+## 2. The new module: `cli/src/negative_space/auto_crop.py`
 
 ### 2.1 Constants (provisional until §9)
 
@@ -528,7 +528,7 @@ A new **pure query**, following `edit list-spots`' precedent
 (`cli.py:792`): it reads, emits one event, and writes nothing.
 
 ```
-scanny-boy edit suggest-crop --roll DIR --negative ID [--preset NAME]
+negative-space edit suggest-crop --roll DIR --negative ID [--preset NAME]
 ```
 
 - `--preset` is the crop session's current ratio preset (a `FORMAT_RATIOS`

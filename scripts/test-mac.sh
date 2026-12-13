@@ -3,7 +3,7 @@
 #
 # Two things this exists to stop happening.
 #
-# 1. `mac/ScannyBoy.xcodeproj` is generated and gitignored, so a Swift file
+# 1. `mac/NegativeSpace.xcodeproj` is generated and gitignored, so a Swift file
 #    added since the last `xcodegen generate` is simply absent from the
 #    project. The build then fails with "Cannot find type 'X' in scope"
 #    pointing at app source that is perfectly correct — a stale project
@@ -19,11 +19,11 @@
 #
 # Arguments are forwarded to xcodebuild, so the narrow runs work:
 #
-#   ./scripts/test-mac.sh -only-testing:ScannyBoyTests/EditModelTests
-#   ./scripts/test-mac.sh -only-testing:ScannyBoyTests/CLIEventTests/schemaVersionMatches
+#   ./scripts/test-mac.sh -only-testing:NegativeSpaceTests/EditModelTests
+#   ./scripts/test-mac.sh -only-testing:NegativeSpaceTests/CLIEventTests/schemaVersionMatches
 #
-# Set SCANNY_BOY_SLOW_TESTS=1 to include the multi-minute integration
-# scenarios (see mac/ScannyBoyTests/TestSupport.swift).
+# Set NEGATIVE_SPACE_SLOW_TESTS=1 to include the multi-minute integration
+# scenarios (see mac/NegativeSpaceTests/TestSupport.swift).
 set -euo pipefail
 
 cd "$(dirname "$0")/../mac"
@@ -37,6 +37,6 @@ xcodegen generate >/dev/null
 # Intel CI runner — the two spellings agree (`arm64`, `x86_64`).
 exec xcodebuild test \
   -quiet \
-  -scheme ScannyBoy \
+  -scheme NegativeSpace \
   -destination "platform=macOS,arch=$(uname -m)" \
   "$@"

@@ -1,9 +1,9 @@
-# Scanny Boy (macOS app)
+# Negative Space (macOS app)
 
-SwiftUI macOS app that runs the bundled `scanny-boy` command-line program as a
+SwiftUI macOS app that runs the bundled `negative-space` command-line program as a
 subprocess and reads its JSON event stream. The interface between them is
 [`../shared/contract/CONTRACT.md`](../shared/contract/CONTRACT.md); the Swift
-side of it lives in [`ScannyBoy/CLIBridge/`](ScannyBoy/CLIBridge).
+side of it lives in [`NegativeSpace/CLIBridge/`](NegativeSpace/CLIBridge).
 
 Local-only Apple-silicon build: ad-hoc signing, no sandboxing, no
 notarisation, no Intel support — this is a single-user, single-machine
@@ -15,9 +15,9 @@ Requires Xcode 16.2 and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 2.46 or newer (`brew install xcodegen`), plus a working Python setup in
 `../cli` (see the root README's "Building the app from a clean clone").
 
-`ScannyBoy.xcodeproj` is generated from `project.yml` and is not committed.
+`NegativeSpace.xcodeproj` is generated from `project.yml` and is not committed.
 Generating it requires the CLI helper to exist first, because `project.yml`
-names `ScannyBoy/Helpers/ScannyBoyCLI.app` in a copy-files phase and that
+names `NegativeSpace/Helpers/NegativeSpaceCLI.app` in a copy-files phase and that
 bundle is build output, ignored by Git and absent from a clean checkout:
 
 ```bash
@@ -28,7 +28,7 @@ bundle is build output, ignored by Git and absent from a clean checkout:
 cd mac && xcodegen generate
 ```
 
-Then open `ScannyBoy.xcodeproj`, or build and test from the command line:
+Then open `NegativeSpace.xcodeproj`, or build and test from the command line:
 
 ```bash
 ./scripts/test-mac.sh
@@ -38,21 +38,21 @@ The script regenerates the project first (so a newly added Swift file is
 never silently missing from it) and passes `-quiet`, which keeps compile
 errors and the failure summary but drops the ~1700-line build transcript.
 Arguments are forwarded, so `./scripts/test-mac.sh
--only-testing:ScannyBoyTests/EditModelTests` works.
+-only-testing:NegativeSpaceTests/EditModelTests` works.
 
 Rerun `build-cli.sh` whenever the Python program changes: the app copies the
-staged helper into `ScannyBoy.app/Contents/Helpers` with Code Sign On Copy, so
+staged helper into `NegativeSpace.app/Contents/Helpers` with Code Sign On Copy, so
 the helper is signed before the outer app.
 
 ## Finding the helper at run time
 
 `CLILocator` resolves the executable at
-`Contents/Helpers/ScannyBoyCLI.app/Contents/MacOS/scanny-boy`. A Debug build
-also honours an **absolute** `SCANNY_BOY_CLI` path, which is useful for
+`Contents/Helpers/NegativeSpaceCLI.app/Contents/MacOS/negative-space`. A Debug build
+also honours an **absolute** `NEGATIVE_SPACE_CLI` path, which is useful for
 pointing the app at a freshly built `cli/dist/` helper:
 
 ```bash
-SCANNY_BOY_CLI=/absolute/path/to/scanny-boy open -a ScannyBoy
+NEGATIVE_SPACE_CLI=/absolute/path/to/negative-space open -a NegativeSpace
 ```
 
 A relative override is rejected rather than resolved, and a Release build
@@ -61,11 +61,11 @@ process's current directory.
 
 ## Layout
 
-- `ScannyBoy/App/` — `ScannyBoyApp`, including the Re-stitch menu command.
-  `ScannyBoy/Views/` — the SwiftUI app: folder selection, the grouping
+- `NegativeSpace/App/` — `NegativeSpaceApp`, including the Re-stitch menu command.
+  `NegativeSpace/Views/` — the SwiftUI app: folder selection, the grouping
   preview, Run's progress and results, and `RestitchSheet` for re-stitching a
   kept work directory.
-- `ScannyBoy/Model/` — `ConfigurationModel` (what a `run` may do) and
+- `NegativeSpace/Model/` — `ConfigurationModel` (what a `run` may do) and
   `RunModel` (one `convert`/`run`/`stitch` invocation: progress,
   cancellation, and the manifest it left behind), plus `RunManifest` (the
   read-back half of `../shared/contract/manifest.schema.json`, for a plain
@@ -73,14 +73,14 @@ process's current directory.
   `../shared/contract/roll-manifest.schema.json`, for a `run`/`stitch`'s
   output folder), and `ThumbnailLoader`, which renders the catalogue's
   previews.
-- `ScannyBoy/CLIBridge/` — event decoding (`CLIEvent`), line reassembly
+- `NegativeSpace/CLIBridge/` — event decoding (`CLIEvent`), line reassembly
   (`LineAssembler`), the owned streaming session (`CLISession`), helper
   resolution (`CLILocator`), and argument construction (`CLIRunner`), which
   builds every command invocation the app drives.
-- `ScannyBoyTests/` — Swift Testing unit tests, plus end-to-end tests that
+- `NegativeSpaceTests/` — Swift Testing unit tests, plus end-to-end tests that
   drive the real helper and skip with a reason when the helper or the sample
   NEFs are absent.
-- `ScannyBoyUITests/` — an XCTest launch smoke test, excluded from the test
+- `NegativeSpaceUITests/` — an XCTest launch smoke test, excluded from the test
   scheme: it has proven intermittently flaky at actually launching the app
   under `xcodebuild test` on this machine, independent of app changes.
   Everything the run UI decides is instead tested directly against

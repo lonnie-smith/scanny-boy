@@ -6,7 +6,7 @@ Status: implemented (phases 0–6, §8). The Swift phases still need a build and
 
 Rolls and frames are logged while shooting in a separate app, *Frame log*. That app exposes a read-only export API. This feature lets the user:
 
-1. pick a Frame log roll and link it to a Scanny Boy roll;
+1. pick a Frame log roll and link it to a Negative Space roll;
 2. fetch that roll's frames;
 3. line the frames up with the roll's negatives in a dedicated sheet;
 4. write the frames' metadata into the library database.
@@ -20,7 +20,7 @@ The two sources rarely line up one-to-one:
 
 Both sources are in shooting order, though. **A valid alignment is always monotonic**: a later negative never pairs with an earlier frame. The UI and the validation both rely on that.
 
-This doc uses "frame" for a Frame log frame and "negative" for a Scanny Boy negative. Remember that a Scanny Boy *frame* is a single capture, several of which stitch into one negative.
+This doc uses "frame" for a Frame log frame and "negative" for a Negative Space negative. Remember that a Negative Space *frame* is a single capture, several of which stitch into one negative.
 
 ## 2. The Frame log API (summary)
 
@@ -59,7 +59,7 @@ New fields may be added within v1. Ignore any field this doc does not name.
 | Decision | Choice |
 |---|---|
 | Who does HTTP, mapping and default alignment | The Python CLI, via new `framelog` subcommands. Swift owns the UI and the token. |
-| Token storage | The macOS Keychain, separate per `AppEnvironment` profile. Passed to the CLI only through the `SCANNY_BOY_FRAMELOG_TOKEN` environment variable, never in argv. |
+| Token storage | The macOS Keychain, separate per `AppEnvironment` profile. Passed to the CLI only through the `NEGATIVE_SPACE_FRAMELOG_TOKEN` environment variable, never in argv. |
 | Conflicts | **Always overwrite.** An imported value replaces the existing one. An imported null or empty value leaves the existing value alone. |
 | Unmatched negatives | Left untouched, except that their `framelog_frame_uid` is cleared when the user explicitly sets them to "no match" (§6.3). |
 | `notes` | Overwrites the negative's `caption`. |
@@ -208,12 +208,12 @@ Negatives are taken in `roll_sequence.sequence_negatives` order. A negative's ra
 ### 5.4 Commands
 
 ```
-scanny-boy framelog rolls [--status all|active|finished] [--base-url URL]
-scanny-boy framelog roll  --roll DIR --ref UID|NUMBER [--base-url URL]
-scanny-boy framelog apply --roll DIR --ref UID --assignments JSON [--base-url URL]
+negative-space framelog rolls [--status all|active|finished] [--base-url URL]
+negative-space framelog roll  --roll DIR --ref UID|NUMBER [--base-url URL]
+negative-space framelog apply --roll DIR --ref UID --assignments JSON [--base-url URL]
 ```
 
-All three read the token from `SCANNY_BOY_FRAMELOG_TOKEN`. They run one-shot and never through `serve`: the Swift side keeps them out of `routesThroughDaemon`.
+All three read the token from `NEGATIVE_SPACE_FRAMELOG_TOKEN`. They run one-shot and never through `serve`: the Swift side keeps them out of `routesThroughDaemon`.
 
 **`framelog rolls`** emits `framelog_rolls`. It carries `rolls`, an array of these fields, each passed through from the API under a snake-case name:
 
@@ -261,7 +261,7 @@ The codes go in the stable error code table in `CONTRACT.md`. Every one is a fat
 
 | Code | When |
 |---|---|
-| `FRAMELOG_NO_TOKEN` | The `SCANNY_BOY_FRAMELOG_TOKEN` environment variable is unset or empty |
+| `FRAMELOG_NO_TOKEN` | The `NEGATIVE_SPACE_FRAMELOG_TOKEN` environment variable is unset or empty |
 | `FRAMELOG_UNAUTHORIZED` | HTTP 401 or 403 |
 | `FRAMELOG_NOT_FOUND` | HTTP 404 |
 | `FRAMELOG_RATE_LIMITED` | HTTP 429. The message includes the `Retry-After` seconds when present |
@@ -277,9 +277,9 @@ Other changes in this phase:
 
 ### 6.1 Credentials and settings (phase 4)
 
-- **`mac/ScannyBoy/Model/FrameLogCredentials.swift`** defines a `FrameLogTokenStore` protocol with `token() -> String?`, `setToken(_:)` and `clear()`. It has two implementations:
+- **`mac/NegativeSpace/Model/FrameLogCredentials.swift`** defines a `FrameLogTokenStore` protocol with `token() -> String?`, `setToken(_:)` and `clear()`. It has two implementations:
   - **`KeychainFrameLogTokenStore`**:
-    - a `kSecClassGenericPassword` item whose service is `com.lonniesmith.scanny-boy.framelog`, with a `.dev` suffix in the development profile
+    - a `kSecClassGenericPassword` item whose service is `com.lonniesmith.negative-space.framelog`, with a `.dev` suffix in the development profile
     - account `token`
     - accessibility `kSecAttrAccessibleAfterFirstUnlock`
   - **`InMemoryFrameLogTokenStore`**, used by tests and the `.test` profile.
@@ -297,7 +297,7 @@ Other changes in this phase:
   The new commands must not match `routesThroughDaemon`.
 - **`CLIEvent.swift`** decodes the `framelog_rolls` and `framelog_roll` events.
 
-### 6.2 Import model (phase 5): `mac/ScannyBoy/Model/FrameLogImportModel.swift`
+### 6.2 Import model (phase 5): `mac/NegativeSpace/Model/FrameLogImportModel.swift`
 
 This is an `@Observable` model that holds:
 
@@ -320,7 +320,7 @@ The **alignment operations** are pure. They live in a value type, `FrameLogAlign
 
 **Import** builds `{negativeID: frameNumber | null}` covering every row and runs `framelog apply`. On `metadata_updated`, it hands the manifest to `EditModel` the same way `enqueueMetadataSet` does, then dismisses the sheet.
 
-### 6.3 The sheet (phase 5): `mac/ScannyBoy/Views/FrameLogImportSheet.swift`
+### 6.3 The sheet (phase 5): `mac/NegativeSpace/Views/FrameLogImportSheet.swift`
 
 It follows the `NewRollSheet` structure: `@Environment(\.dismiss)`, Cancel, and a default-action button. Minimum size is about 720×520.
 
@@ -352,7 +352,7 @@ There is also a **Reset alignment** button, and a **Back** button that returns t
 There are two **entry points**:
 
 - an "Import from Frame log…" button in `MetadataStageView`'s roll section;
-- the same item in the File menu, through a new `Notification.Name.scannyBoyRequestFrameLogImport`.
+- the same item in the File menu, through a new `Notification.Name.negativeSpaceRequestFrameLogImport`.
 
 Both are enabled only when a roll is open and a token is saved. `ContentView` presents the sheet from a `ViewModifier`, because `ContentView.body` is at the type checker's limit.
 
@@ -386,7 +386,7 @@ Both are enabled only when a roll is open and a token is saved. `ContentView` pr
 **`build_xmp`:**
 
 - `Iptc4xmpCore:Location`, from `location_name`;
-- `scannyboy:address`, `scannyboy:framelogRollUid` and `scannyboy:framelogFrameUid`;
+- `negativespace:address`, `negativespace:framelogRollUid` and `negativespace:framelogFrameUid`;
 - `exif:GPSLatitude` and `exif:GPSLongitude`, in the XMP `DDD,MM.mmmmk` form.
 
 Declare the `Iptc4xmpCore` namespace `http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/` and the `exif` namespace `http://ns.adobe.com/exif/1.0/`.

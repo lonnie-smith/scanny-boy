@@ -39,8 +39,8 @@ counts.
 ## 2. Repository shape
 
 ```
-cli/src/scanny_boy/     Python. ALL logic lives here.
-mac/ScannyBoy/          SwiftUI app. Interface only.
+cli/src/negative_space/     Python. ALL logic lives here.
+mac/NegativeSpace/          SwiftUI app. Interface only.
 shared/contract/        The interface between them (CONTRACT.md + 3 JSON Schemas).
 scripts/                bootstrap.sh, build-cli.sh, measure-*.py
 docs/                   This file.
@@ -48,11 +48,11 @@ tests/fixtures/nef/     Real sample NEFs — gitignored, tests skip without them
 ```
 
 Tests are **co-located** with the code they test: `pipeline.py` /
-`pipeline_test.py`, in `cli/src/scanny_boy/`. `pytest` `testpaths = ["src"]`.
-Swift tests are in `mac/ScannyBoyTests/`.
+`pipeline_test.py`, in `cli/src/negative_space/`. `pytest` `testpaths = ["src"]`.
+Swift tests are in `mac/NegativeSpaceTests/`.
 
-`mac/ScannyBoy.xcodeproj` is generated from `mac/project.yml` by XcodeGen and
-is **never committed**. `mac/ScannyBoy/Helpers/ScannyBoyCLI.app` is a staged
+`mac/NegativeSpace.xcodeproj` is generated from `mac/project.yml` by XcodeGen and
+is **never committed**. `mac/NegativeSpace/Helpers/NegativeSpaceCLI.app` is a staged
 PyInstaller build product, also never committed — and `xcodegen generate`
 *fails* without it, because `project.yml` names it in a copy-files phase. So
 the clean-clone order is always: `scripts/bootstrap.sh` →
@@ -65,7 +65,7 @@ cd cli && uv run ruff check . && uv run pytest
 ```
 
 ```bash
-cd mac && xcodebuild test -scheme ScannyBoy -destination 'platform=macOS'
+cd mac && xcodebuild test -scheme NegativeSpace -destination 'platform=macOS'
 ```
 
 ---
@@ -95,7 +95,7 @@ source of truth for args and event shape, with
 `shared/contract/schema.json` as the authoritative JSON Schema for one event
 line.
 
-`PROTOCOL_VERSION` is **32** ([`events.py`](../cli/src/scanny_boy/events.py)).
+`PROTOCOL_VERSION` is **32** ([`events.py`](../cli/src/negative_space/events.py)).
 The recent versions, newest first: 32 adds `edit rotate --direction 180` (a half
 turn, recorded as one op). No new events. 31 adds `--mode positive|negative` and
 `--format jxl|tiff` to `export` (the stitched-negative export and TIFF
@@ -140,7 +140,7 @@ auto-rotation; 6 flat-field profiles (a
 beside the library database, and `--flatfield` on
 `prepare`/`run`/`probe`/`stitch`, folded into `processing_params` as the
 profile token); 5 the roll's durable record moving from the roll folder's
-`scanny-boy-roll.json` into a library SQLite database, plus `edit rotate` /
+`negative-space-roll.json` into a library SQLite database, plus `edit rotate` /
 `export`. The flat-field profile is not a roll invariant: a roll does not
 lock to one, and different runs into the same roll may each choose a
 different profile (or none). A client that only understands an earlier
@@ -211,7 +211,7 @@ grid delete --profile ID
 serve
 ```
 
-[`cli.py`](../cli/src/scanny_boy/cli.py) is pure argparse plumbing plus
+[`cli.py`](../cli/src/negative_space/cli.py) is pure argparse plumbing plus
 event bracketing (`Started` … `Finished`). Every subcommand has the same
 shape: emit `started`, call one pipeline function, translate its exception
 type into an `error` event and an exit status, emit `finished`. Exit codes:
@@ -228,7 +228,7 @@ independently usable; `prepare` is the only command that still writes to a
 plain `--out` work directory rather than a roll. `stitch --overwrite` is accepted and **deliberately ignored** — a
 stitch replaces a published file only by adopting the covered negative in
 place, which needs no flag
-([`stitch_pipeline.py`](../cli/src/scanny_boy/stitch_pipeline.py),
+([`stitch_pipeline.py`](../cli/src/negative_space/stitch_pipeline.py),
 `run_stitch` docstring).
 
 `edit rotate` and `edit flip` append a rotation or horizontal-mirror op to
@@ -287,7 +287,7 @@ to bottom.
 | `tiff_writer.py` | Pass 1: base TIFF via `tifffile`. |
 | `tiff_exif.py` | Pass 2: nested EXIF directory via `tifftools`, addressed by numeric tag code. |
 | `stitched_tiff.py` | The stitched variant of the same two-pass write. |
-| `manifest.py` | `scanny-boy-manifest.json` (work directory, format version 1). |
+| `manifest.py` | `negative-space-manifest.json` (work directory, format version 1). |
 | `roll_manifest.py` | One roll's durable record (format version 9) — the dataclasses, invariants, and naming rules; persisted in the library database, not a file. |
 | `roll_folder.py` | The library folder: slugging, collision suffixes, create, rename, `roll list` from the database. |
 | `roll_sequence.py` | A roll's display order and rank-based applied timestamps. Pure functions. |
@@ -296,7 +296,7 @@ to bottom.
 **The library database**
 | Module | Role |
 | --- | --- |
-| `library/db.py` | The one SQLite store (`~/Library/Application Support/ScannyBoy/library.db` for the packaged helper, `.../ScannyBoy-Dev/library.db` when run from source; `SCANNY_BOY_LIBRARY_DB` relocates it): engine cache, WAL/busy-timeout PRAGMAs, Alembic migrations applied programmatically on every open. |
+| `library/db.py` | The one SQLite store (`~/Library/Application Support/NegativeSpace/library.db` for the packaged helper, `.../NegativeSpace-Dev/library.db` when run from source; `NEGATIVE_SPACE_LIBRARY_DB` relocates it): engine cache, WAL/busy-timeout PRAGMAs, Alembic migrations applied programmatically on every open. |
 | `library/models.py` | The SQLAlchemy rows: roll, run, source, negative, edit. |
 | `library/repo.py` | `RollManifest` dataclasses to and from rows. Writers use `mutate_roll` (one `BEGIN IMMEDIATE` transaction: reload the roll, apply the caller's change, recompute `updated_at` and `sequence`, commit) or `insert_roll` for a new roll; `load_roll` reads. `save_roll`, which upserts a whole manifest keyed by `roll_id` and diffs children by key (deleting rows the copy lacks), is the snapshot save underneath and is for test fixtures only (§9.2). |
 
@@ -441,7 +441,7 @@ curve and colour conversion violated NegPy's assumption on three counts.
 
 Consequences, all live in the code today:
 
-- [`linear.py`](../cli/src/scanny_boy/linear.py) (formerly `romm.py`)
+- [`linear.py`](../cli/src/negative_space/linear.py) (formerly `romm.py`)
   holds plain fixed-point scaling: `decode_to_linear` is `code / 65535`,
   `encode_from_linear` is clip-and-round. The round trip is exact for every
   code — proved by a test, not assumed.
@@ -472,7 +472,7 @@ Consequences, all live in the code today:
   when more than 0.1% of a frame's pixels clip rather than losing them
   silently. The intermediates **are** linear.
 
-`RAW_PARAMS` ([`raw_decode.py`](../cli/src/scanny_boy/raw_decode.py)) is
+`RAW_PARAMS` ([`raw_decode.py`](../cli/src/negative_space/raw_decode.py)) is
 locked and every value was independently verified to matter — in particular
 `no_auto_bright=True` and `adjust_maximum_thr=0.0`, which are what keep pixel
 scaling identical across a negative's frames. Changing it invalidates every
@@ -482,7 +482,7 @@ roll's `processing_params` invariant.
 
 The stitch stage's `composite()` no longer encodes linear `uint16`. Its
 final encode fuses the whole normalization pass (NegPy §2, ported in
-[`normalization.py`](../cli/src/scanny_boy/normalization.py)) on the
+[`normalization.py`](../cli/src/negative_space/normalization.py)) on the
 float32 accumulator that already exists — blending, warping and the gain
 solve stay in linear light, which is where they are physically correct:
 
@@ -610,7 +610,7 @@ property of the rig (film plane not fronto-parallel, measured at −0.10° to
 −0.38° across a strip), and the residual a single global tilt does not
 explain is recorded per negative, not corrected.
 
-**The solve** ([`layout.py`](../cli/src/scanny_boy/layout.py)) is three
+**The solve** ([`layout.py`](../cli/src/negative_space/layout.py)) is three
 linear least-squares problems followed by one joint nonlinear refinement of
 the same model. Frame *i* maps
 `p → sᵢR(θᵢ)p + tᵢ`; a pair gives `log sᵦ - log sₐ = log σ_ab`,
@@ -775,7 +775,7 @@ scans.
 Lamp drift between a negative's frames is reconciled by per-frame,
 per-channel **gains**, solved before the blend and before the MAD gate.
 
-**The solve** ([`layout.py`](../cli/src/scanny_boy/layout.py),
+**The solve** ([`layout.py`](../cli/src/negative_space/layout.py),
 `solve_gains`) is the geometric twin of the layout solve: per channel, one
 linear least-squares in log space — one row per usable pair
 (`g_b − g_a = log(mean_a/mean_b)` over the pair's shared valid area,
@@ -791,7 +791,7 @@ deliberately linear system — and unlike the layout solve it has no
 nonlinear refinement stage: its log-space system *is* the objective, so
 there is no gap between what it solves and what it reports.
 
-**The application** ([`composite.py`](../cli/src/scanny_boy/composite.py))
+**The application** ([`composite.py`](../cli/src/negative_space/composite.py))
 restructures compositing into two passes. Nothing is accumulated during the
 warp pass: the photometric stats need any pair's two frames side by side,
 so **every warped frame stays resident** (bounding-box sized, cheap next to
@@ -907,14 +907,14 @@ lives in one SQLite library database, not in a file inside the roll
 folder**, and a rerun replaces a covered negative by taking over its
 identity in place, not by publishing a rival.
 
-- One library folder (`~/Pictures/Scanny Boy` by default, relocatable in
+- One library folder (`~/Pictures/Negative Space` by default, relocatable in
   Settings) holds every roll as a **direct child**. The folder holds only
   the published TIFFs (plus `.work/` during a run); the record — roll,
   runs, sources, negatives, edits — lives in the library database at
-  `~/Library/Application Support/ScannyBoy/library.db` (§5's `library/`
-  package; `SCANNY_BOY_LIBRARY_DB` relocates it). Debug builds and tests never
+  `~/Library/Application Support/NegativeSpace/library.db` (§5's `library/`
+  package; `NEGATIVE_SPACE_LIBRARY_DB` relocates it). Debug builds and tests never
   use these locations: `AppEnvironment` gives development its own
-  `ScannyBoy-Dev` support/cache folders, `Scanny Boy Dev` Pictures folders and
+  `NegativeSpace-Dev` support/cache folders, `Negative Space Dev` Pictures folders and
   preferences suite, and tests temp directories. A roll "exists" exactly
   when it is registered there. `roll list` reports registered rolls from
   the database, and a registered roll whose folder has vanished (unmounted
@@ -983,7 +983,7 @@ identity in place, not by publishing a rival.
 There is **no migration** from the JSON-manifest era — neither from the
 Phase 2 (`manifest_format_version: 1`) file nor from any later one, because
 the app never shipped. `load_roll_manifest` reads the database only; a
-folder holding a `scanny-boy-roll.json` is not a roll unless it is
+folder holding a `negative-space-roll.json` is not a roll unless it is
 registered.
 
 ### 9.1 Sequence and metadata
@@ -1201,12 +1201,12 @@ nothing keys off them.
 
 ## 12. Manifests
 
-The **work manifest** (`scanny-boy-manifest.json`, format version 1) keeps
+The **work manifest** (`negative-space-manifest.json`, format version 1) keeps
 the original discipline: write to a temp file, `fsync`, rename into place,
 then `fsync` the directory — so a reader never sees a half-written manifest
 — and it validates **structurally by hand**, not against the JSON Schema
 file, because *the packaged CLI must never load a file outside
-`cli/src/scanny_boy/` at runtime.*
+`cli/src/negative_space/` at runtime.*
 
 The **roll record** no longer exists as a file at all: it is rows in the
 library database (§9), written only by this program. The hand-written
@@ -1221,9 +1221,9 @@ add a field to the roll record, you must update the dataclass, `to_dict`,
 `library/models.py` + `library/repo.py` (rows to dataclasses and back), and
 the schema file.
 
-| | `scanny-boy-manifest.json` | the library database |
+| | `negative-space-manifest.json` | the library database |
 | --- | --- | --- |
-| Lives in | the work directory | `~/Library/Application Support/ScannyBoy/library.db` |
+| Lives in | the work directory | `~/Library/Application Support/NegativeSpace/library.db` |
 | Format version | 1 | 9 |
 | Scope | one `prepare` run | many runs, forever |
 | Records | sources + hashes, canonical order, groups, expected/completed outputs + hashes, `processing_params` | roll identity, invariants, every run, every source by hash, every negative's members / layout / per-frame gains / all quality metrics (pre- and post-gain MAD) / canvas / valid rect / fill colour / capture times / output hash, and each negative's ordered **edits ops log** |
@@ -1289,7 +1289,7 @@ any in-flight export — one helper invocation at a time.
 | `PreviewCache`, `PreviewZoomModel` | Preview file layout under Application Support, and the 1:1 region fetch through `edit render-region`. |
 | `RunModel` | **One shared model** drives Run, re-stitch, *and* Apply — not three parallel mechanisms. |
 | `ExportModel` | Export tab state. Drives its own CLI session rather than `RunModel`'s — `export` emits no `progress`, so the run-log machinery would be dead weight — collecting `export_done` per negative. Persists the downsample, mode and format choices. |
-| `FrameLogConnectionModel` | The Settings pane's Frame log section: base URL, token (Keychain; shown by prefix only) and a test connection through `framelog rolls`. The token reaches the CLI in `SCANNY_BOY_FRAMELOG_TOKEN`, never argv. |
+| `FrameLogConnectionModel` | The Settings pane's Frame log section: base URL, token (Keychain; shown by prefix only) and a test connection through `framelog rolls`. The token reaches the CLI in `NEGATIVE_SPACE_FRAMELOG_TOKEN`, never argv. |
 | `FrameLogImportModel` / `FrameLogAlignment` | The import sheet's state: `framelog rolls` → `framelog roll` → editable alignment → `framelog apply`, all one-shot. `FrameLogAlignment` is the pure pairing of negatives with frame numbers (strictly increasing, within `1...lastFrame`). The `metadata_updated` manifest from apply goes to `EditModel.adoptImportedManifest`, which lands it in memory like a `metadata set` result. See `docs/METADATA_IMPORT_PLAN.md` §6. |
 | `AppActivity` | The app-wide "one helper invocation at a time" busy flag every stage observes. |
 | `ThumbnailLoader` | Catalogue thumbnails (QuickLook / embedded JPEG); see below. |
@@ -1307,10 +1307,10 @@ unregisters it — this goes through the CLI alone. Named grid presets get the
 same treatment through `GridProfilesSheet` (`grid list`/`create`/`delete`).
 
 **CLI bridge** (`CLIBridge/`): `CLILocator` finds the helper
-(`Contents/Helpers/ScannyBoyCLI.app`; a Debug build additionally honours an
-**absolute** `SCANNY_BOY_CLI` override; a Release build never falls back to
+(`Contents/Helpers/NegativeSpaceCLI.app`; a Debug build additionally honours an
+**absolute** `NEGATIVE_SPACE_CLI` override; a Release build never falls back to
 the repo). `CLICommand` builds argument arrays. `CLISession` is an actor
-owning one invocation; `CLIDaemon` owns the long-lived `scanny-boy serve`
+owning one invocation; `CLIDaemon` owns the long-lived `negative-space serve`
 child the Edit tab's many small commands ride, avoiding a fresh process
 launch per small edit. `LineAssembler` + `CLIEvent` turn bytes into typed
 events.
@@ -1338,7 +1338,7 @@ the filmstrip loads the CLI-rendered PNG named by each negative's
 `preview_path` (`previews.py`), re-fetching whenever an edit changes the
 rendering.
 
-`ScannyBoyUITests` is **excluded from the test scheme**. Under CI's XCUITest
+`NegativeSpaceUITests` is **excluded from the test scheme**. Under CI's XCUITest
 session the window opens but the `NavigationSplitView`'s content never
 populates the accessibility tree. See the long comment in `project.yml`.
 
@@ -1353,7 +1353,7 @@ handles it.
 
 1. **The overlap sheet does not exist.** `probe --roll` correctly computes and
    emits `roll_overlap`, but nothing in Swift decodes it — the only
-   occurrence of the string under `mac/ScannyBoy/` is a comment in
+   occurrence of the string under `mac/NegativeSpace/` is a comment in
    `CLIRunner.swift`.
    `ConfigurationModel.runCommand()` passes `skipSources: []`
    unconditionally, so **every run adopts whatever it overlaps in place**,
@@ -1378,7 +1378,7 @@ handles it.
    positive in Adobe RGB (the recorded camera matrix converting the colour,
    the recorded tone op baked in), and writes a 16-bit lossless JPEG XL with
    the export ICC profile embedded and Exif/XMP boxes at encode time; the
-   `scannyboy:provenance` XMP record makes the file interpretable without
+   `negativespace:provenance` XMP record makes the file interpretable without
    the database. `--format tiff` writes the same pixels and metadata as a
    16-bit Deflate TIFF. `--mode negative` is the escape hatch for
    inverting elsewhere: it undoes the published TIFF's per-channel
@@ -1418,7 +1418,7 @@ built.
   `work_dir_support.py`, `packaged_app_support.py`, and the `*_schema_test_support.py`
   modules are the shared test-fixture helpers.
 - After changing anything in `cli/`, re-run `scripts/build-cli.sh` before the
-  Swift tests will see it — `mac/ScannyBoy/Helpers/ScannyBoyCLI.app` is a
+  Swift tests will see it — `mac/NegativeSpace/Helpers/NegativeSpaceCLI.app` is a
   staged copy, not a live reference.
 - Changing a measured threshold in `detection.py` / `registration.py` /
   `layout.py` / `composite.py` changes `stitch_params`, which is a roll
@@ -1427,11 +1427,11 @@ built.
   and the ICC profiles (their hashes, both intermediates and published).
 - Adding an event or code means touching, together: `events.py`,
   `shared/contract/CONTRACT.md`, `shared/contract/schema.json`, and
-  `mac/ScannyBoy/CLIBridge/CLIEvent.swift` (which has an exhaustive
+  `mac/NegativeSpace/CLIBridge/CLIEvent.swift` (which has an exhaustive
   string↔case mapping, tested for completeness in `CLIEventTests.swift`).
 - The library database migrates itself to head on every engine open
   (`library/db.py`), so schema changes are a new Alembic revision under
-  `library/migrations/versions/`. Tests point `SCANNY_BOY_LIBRARY_DB` at a
+  `library/migrations/versions/`. Tests point `NEGATIVE_SPACE_LIBRARY_DB` at a
   per-test file.
 - Work is planned chunk-by-chunk; each chunk is one branch and one PR merged
   in order, `main` is protected, and CI must pass.

@@ -32,7 +32,13 @@ from pathlib import Path
 import numpy as np
 import tifffile
 
-OUTPUT = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "flatfield" / "bare-light.dng"
+OUTPUT = (
+    Path(__file__).resolve().parents[2]
+    / "tests"
+    / "fixtures"
+    / "flatfield"
+    / "bare-light.dng"
+)
 
 WIDTH, HEIGHT = 768, 512
 FALLOFF = 0.10  # centre-to-corner irradiance drop of the modelled light

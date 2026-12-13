@@ -398,7 +398,7 @@ deletes it. Start and Resume stay disabled until every leftover is resolved.
 ### 2.6 Files on disk
 
 **Where.** A capture base folder, set in Settings, default
-`~/Pictures/Scanny Boy Captures/`, holding one folder per roll named after
+`~/Pictures/Negative Space Captures/`, holding one folder per roll named after
 the roll's folder. Not inside the roll folder, which holds only published
 TIFFs (ARCHITECTURE.md §9). The roll record stores sources by absolute path
 and SHA-256, so renaming a roll later does not orphan anything.
@@ -679,7 +679,7 @@ DECISIONS.md gets this as an amendment to the Phase 3 app rule.
 first's unfinished staging, a stale clamp) are silent data loss, so the app's
 discipline is not the only guard. Every command that writes a roll takes an
 advisory lock (`fcntl.flock`, non-blocking) in
-`~/Library/Application Support/ScannyBoy/locks/`, beside the library database.
+`~/Library/Application Support/NegativeSpace/locks/`, beside the library database.
 A second writer fails immediately with the error `ROLL_BUSY`, before any work.
 There are two locks per roll, both in `roll_lock.py`:
 
@@ -865,7 +865,7 @@ of physical RAM, not free memory, so it cannot make a stitch fail
 ### 6.1 The command
 
 ```
-scanny-boy capture analyze --frame FILE [--baseline FILE ...] --log FILE
+negative-space capture analyze --frame FILE [--baseline FILE ...] --log FILE
 ```
 
 emits one `frame_analyzed` event. The app sends it through a **dedicated
@@ -930,7 +930,7 @@ analyze` appends each result to `--log`, `capture-log.jsonl` in the capture
 folder — the CLI owns the format. At the end of a session,
 
 ```
-scanny-boy capture summary --log FILE
+negative-space capture summary --log FILE
 ```
 
 emits `capture_summary`: frames analysed, frames over each threshold, the
@@ -968,12 +968,12 @@ check (§4.1) does not stand in for them: it detects on images downsampled about
 ### 7.1 Commands
 
 ```
-scanny-boy capture analyze --frame FILE [--baseline FILE ...] --log FILE
-scanny-boy capture summary --log FILE
-scanny-boy capture check   --work DIR [--rig PROFILE_ID]
-scanny-boy roll refresh    --roll DIR
-scanny-boy run    ... [--defer-roll-refresh]
-scanny-boy stitch ... [--defer-roll-refresh | --compose-only]
+negative-space capture analyze --frame FILE [--baseline FILE ...] --log FILE
+negative-space capture summary --log FILE
+negative-space capture check   --work DIR [--rig PROFILE_ID]
+negative-space roll refresh    --roll DIR
+negative-space run    ... [--defer-roll-refresh]
+negative-space stitch ... [--defer-roll-refresh | --compose-only]
 ```
 
 ### 7.2 Events

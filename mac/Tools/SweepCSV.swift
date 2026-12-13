@@ -9,7 +9,7 @@
 //
 //   index,time_s,score,centre_diff[,pass]
 //
-//   score        the focus score, exactly as mac/ScannyBoy/Model/FocusScore.swift
+//   score        the focus score, exactly as mac/NegativeSpace/Model/FocusScore.swift
 //                computes it: mean squared 4-neighbour Laplacian over the centre
 //                half of the frame drawn into an 8-bit DeviceGray context.
 //   centre_diff  mean absolute difference between the centre half's grey pixels

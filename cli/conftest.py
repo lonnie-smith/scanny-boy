@@ -2,7 +2,7 @@
 
 `pytest_addoption` is only honoured in conftests pytest loads before it
 parses the command line, which for this project means the rootdir — the
-per-package `src/scanny_boy/conftest.py` loads too late. This file is
+per-package `src/negative_space/conftest.py` loads too late. This file is
 therefore also home to the `slow` gate: tests marked `slow` (real RAW
 decoding, real stitching of the sample scans, the packaged-app runs) skip
 unless pytest is passed `--slow`, so an ordinary `pytest` run — an agent

@@ -31,7 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cli" / "src"))
 
-from scanny_boy.concurrency import WORKER_MEMORY_BUDGET_BYTES  # noqa: E402
+from negative_space.concurrency import WORKER_MEMORY_BUDGET_BYTES  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES_DIR = ROOT / "tests" / "fixtures" / "nef"
@@ -51,11 +51,11 @@ _RSS_SCALE = 1 if sys.platform == "darwin" else 1024
 
 def _run_once(jobs: int, per_negative: int) -> tuple[float, int, int]:
     """Return (wall seconds, peak RSS bytes, exit status) for one run."""
-    out_dir = Path(tempfile.mkdtemp(prefix="scanny-measure-"))
+    out_dir = Path(tempfile.mkdtemp(prefix="negative-space-measure-"))
     argv = [
         sys.executable,
         "-m",
-        "scanny_boy.cli",
+        "negative_space.cli",
         "convert",
         "--input",
         str(FIXTURES_DIR),

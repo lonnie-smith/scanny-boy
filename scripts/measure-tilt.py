@@ -59,15 +59,15 @@ from scipy.optimize import least_squares
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cli" / "src"))
 
-from scanny_boy import layout as layout_module
-from scanny_boy import registration as registration_module
-from scanny_boy.detection import (
+from negative_space import layout as layout_module
+from negative_space import registration as registration_module
+from negative_space.detection import (
     DETECTION_LONG_EDGE,
     USE_CLAHE,
     build_detection_image,
 )
-from scanny_boy.metadata import read_digitization_fields, read_exif_settings
-from scanny_boy.raw_decode import decode_raw
+from negative_space.metadata import read_digitization_fields, read_exif_settings
+from negative_space.raw_decode import decode_raw
 
 # A pair needs at least this many inliers before any of this script's own
 # model fits mean anything; production's MIN_PAIR_INLIERS gate is stricter.

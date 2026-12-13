@@ -39,14 +39,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cli" / "src"))
 # the package installed, exactly as measure-registration.py does it. These
 # are the actual production modules, imported rather than reimplemented, so
 # this script cannot silently drift from what production actually does.
-from scanny_boy import composite as composite_module
-from scanny_boy import layout as layout_module
-from scanny_boy import registration as registration_module
-from scanny_boy.cancellation import CancellationToken
-from scanny_boy.detection import build_detection_image
-from scanny_boy.flatfield import FlatFieldProfile
-from scanny_boy.library import repo
-from scanny_boy.raw_decode import decode_raw
+from negative_space import composite as composite_module
+from negative_space import layout as layout_module
+from negative_space import registration as registration_module
+from negative_space.cancellation import CancellationToken
+from negative_space.detection import build_detection_image
+from negative_space.flatfield import FlatFieldProfile
+from negative_space.library import repo
+from negative_space.raw_decode import decode_raw
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_NEF_DIR = ROOT / "tests" / "fixtures" / "nef"
@@ -357,7 +357,7 @@ def print_sweep_summary(by_long_edge: dict[int, list[NegativeMeasurement]]) -> N
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--nef-dir", type=Path, default=DEFAULT_NEF_DIR, dest="nef_dir")
-    parser.add_argument("--out", type=Path, default=Path("/tmp/scanny-stitch-quality"))
+    parser.add_argument("--out", type=Path, default=Path("/tmp/negative-space-stitch-quality"))
     parser.add_argument("--long-edges", default=",".join(str(v) for v in SWEEP_LONG_EDGES))
     parser.add_argument(
         "--clahe", action="store_true",
@@ -367,7 +367,7 @@ def main() -> int:
         "--profile", metavar="ID", default=None,
         help=(
             "Flat-field profile ID to load from the library (as with "
-            "`scanny-boy flatfield delete --profile ID`). When given, its "
+            "`negative-space flatfield delete --profile ID`). When given, its "
             "geometry and chromatic-aberration correction are applied "
             "exactly as stitch_pipeline.py applies them. Omit to measure "
             "the uncorrected pipeline."

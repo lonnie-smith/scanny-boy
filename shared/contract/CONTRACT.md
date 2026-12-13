@@ -1,6 +1,6 @@
 # Mac app <-> CLI contract
 
-The Swift app invokes the packaged `scanny-boy` binary as a subprocess. This
+The Swift app invokes the packaged `negative-space` binary as a subprocess. This
 document is the source of truth for that interface; update it whenever the
 CLI's args or output shape change, and update `schema.json` alongside it.
 
@@ -209,80 +209,80 @@ shape.
 ## Invocation
 
 ```text
-scanny-boy roll init   --library DIR --name NAME --film-kind {colour,monochrome}
-scanny-boy roll list   --library DIR
-scanny-boy roll info   --roll DIR
-scanny-boy roll rename --roll DIR --name NAME
-scanny-boy roll delete --roll DIR
-scanny-boy roll set-base-frame --roll DIR --frame FILE [--region X0,Y0,X1,Y1]
-scanny-boy roll set-flatfield-reference --roll DIR --frame FILE [--rig PROFILE_ID]
-scanny-boy roll set-setup --roll DIR [--grid AxD] [--interval SECONDS] [--format FORMAT]
+negative-space roll init   --library DIR --name NAME --film-kind {colour,monochrome}
+negative-space roll list   --library DIR
+negative-space roll info   --roll DIR
+negative-space roll rename --roll DIR --name NAME
+negative-space roll delete --roll DIR
+negative-space roll set-base-frame --roll DIR --frame FILE [--region X0,Y0,X1,Y1]
+negative-space roll set-flatfield-reference --roll DIR --frame FILE [--rig PROFILE_ID]
+negative-space roll set-setup --roll DIR [--grid AxD] [--interval SECONDS] [--format FORMAT]
                           [--auto-crop {on,off}]
 
-scanny-boy probe      --input DIR [--files FILE [FILE ...]] [--per-negative N | --grid AxD] [--roll DIR]
+negative-space probe      --input DIR [--files FILE [FILE ...]] [--per-negative N | --grid AxD] [--roll DIR]
                       [--rig ID]
 
-scanny-boy prepare    --input DIR --files FILE [FILE ...] --out DIR
+negative-space prepare    --input DIR --files FILE [FILE ...] --out DIR
                       [--per-negative N | --grid AxD]
                       [--jobs N] [--overwrite] [--rig ID] [--compose-roll DIR]
 
-scanny-boy stitch     --work DIR --roll DIR [--jobs N] [--overwrite] [--allow-partial]
+negative-space stitch     --work DIR --roll DIR [--jobs N] [--overwrite] [--allow-partial]
                       [--negatives ID ... | --compose-only
                        | --replaces ID | --sequence-as FILE] [--rig ID]
                       [--no-auto-rotate] [--no-auto-crop] [--defer-roll-refresh]
 
-scanny-boy run        --input DIR --files FILE [FILE ...] --roll DIR
+negative-space run        --input DIR --files FILE [FILE ...] --roll DIR
                       [--per-negative N | --grid AxD]
                       [--jobs N] [--skip-sources FILE ...] [--work DIR] [--rig ID]
                       [--no-auto-rotate] [--no-auto-crop] [--defer-roll-refresh]
 
-scanny-boy apply-metadata --roll DIR
+negative-space apply-metadata --roll DIR
 
-scanny-boy metadata set    --roll DIR --payload JSON
-scanny-boy metadata values --field FIELD
+negative-space metadata set    --roll DIR --payload JSON
+negative-space metadata values --field FIELD
 
-scanny-boy framelog rolls [--status all|active|finished] [--base-url URL]
-scanny-boy framelog roll  --roll DIR --ref UID|NUMBER [--base-url URL]
-scanny-boy framelog apply --roll DIR --ref UID --assignments JSON [--base-url URL]
+negative-space framelog rolls [--status all|active|finished] [--base-url URL]
+negative-space framelog roll  --roll DIR --ref UID|NUMBER [--base-url URL]
+negative-space framelog apply --roll DIR --ref UID --assignments JSON [--base-url URL]
 
-scanny-boy edit rotate --roll DIR --negative ID [ID ...] --direction cw|ccw|180
-scanny-boy edit flip   --roll DIR --negative ID [ID ...]
-scanny-boy edit crop   --roll DIR --negative ID (--x PX --y PX --width PX --height PX
+negative-space edit rotate --roll DIR --negative ID [ID ...] --direction cw|ccw|180
+negative-space edit flip   --roll DIR --negative ID [ID ...]
+negative-space edit crop   --roll DIR --negative ID (--x PX --y PX --width PX --height PX
                        [--tilt DEG] [--preset FORMAT] [--full-frame] [--source auto] | --reset)
-scanny-boy edit suggest-crop --roll DIR --negative ID [--preset FORMAT]
-scanny-boy edit tone   --roll DIR --negative ID [ID ...] [--snap G] [--density D | --auto-density] [--shadow-density D] [--highlight-density D] | --reset
-scanny-boy edit color  --roll DIR --negative ID [ID ...] [--warmth V] [--tint V] [--red-25 V] [--red-50 V] [--red-75 V] [--green-25 V] [--green-50 V] [--green-75 V] [--blue-25 V] [--blue-50 V] [--blue-75 V] [--cast-removal V] [--cast-removal-highlights V] [--auto-balance] [--dye-separation V] [--separation-damping V] | --reset
-scanny-boy edit delete --roll DIR --negative ID [ID ...]
-scanny-boy edit render-region --roll DIR --negative ID --x PX --y PX --width PX --height PX --output PATH
+negative-space edit suggest-crop --roll DIR --negative ID [--preset FORMAT]
+negative-space edit tone   --roll DIR --negative ID [ID ...] [--snap G] [--density D | --auto-density] [--shadow-density D] [--highlight-density D] | --reset
+negative-space edit color  --roll DIR --negative ID [ID ...] [--warmth V] [--tint V] [--red-25 V] [--red-50 V] [--red-75 V] [--green-25 V] [--green-50 V] [--green-75 V] [--blue-25 V] [--blue-50 V] [--blue-75 V] [--cast-removal V] [--cast-removal-highlights V] [--auto-balance] [--dye-separation V] [--separation-damping V] | --reset
+negative-space edit delete --roll DIR --negative ID [ID ...]
+negative-space edit render-region --roll DIR --negative ID --x PX --y PX --width PX --height PX --output PATH
                               [--mode positive|negative]
-scanny-boy edit render-preview --roll DIR --negative ID --output PATH
+negative-space edit render-preview --roll DIR --negative ID --output PATH
                                [--mode positive|negative]
-scanny-boy edit detect-spots   --roll DIR --negative ID [ID ...]
+negative-space edit detect-spots   --roll DIR --negative ID [ID ...]
                                [--sensitivity S]
-scanny-boy edit spots          --roll DIR --negative ID [--reject N ...]
+negative-space edit spots          --roll DIR --negative ID [--reject N ...]
                                [--accept N ...] [--repair | --no-repair] [--clear]
-scanny-boy edit list-spots     --roll DIR --negative ID
+negative-space edit list-spots     --roll DIR --negative ID
 
-scanny-boy edit detect-scratches --roll DIR --negative ID [ID ...]
-scanny-boy edit scratches        --roll DIR --negative ID [ID ...] [--on | --off]
-scanny-boy edit list-scratches   --roll DIR --negative ID
+negative-space edit detect-scratches --roll DIR --negative ID [ID ...]
+negative-space edit scratches        --roll DIR --negative ID [ID ...] [--on | --off]
+negative-space edit list-scratches   --roll DIR --negative ID
 
-scanny-boy edit deband --roll DIR --negative ID
+negative-space edit deband --roll DIR --negative ID
                        (--add-region X,Y,W,H [--tilt DEG] | --remove-region ID
                         | --axis vertical|horizontal | --clear)
                        [--on | --off] [--strength S]
 
-scanny-boy export      --roll DIR --output DIR [--negatives ID ...]
+negative-space export      --roll DIR --output DIR [--negatives ID ...]
                        [--downsample {none,6048,9072,12096}]
                        [--mode {positive,negative}] [--format {jxl,tiff}]
 
-scanny-boy rig create --name NAME --calibration FILE [FILE ...]
-scanny-boy rig list
-scanny-boy rig delete --profile ID
+negative-space rig create --name NAME --calibration FILE [FILE ...]
+negative-space rig list
+negative-space rig delete --profile ID
 
-scanny-boy grid create --name NAME --across N --down N
-scanny-boy grid list
-scanny-boy grid delete --profile ID
+negative-space grid create --name NAME --across N --down N
+negative-space grid list
+negative-space grid delete --profile ID
 ```
 
 `--roll` replaces `--out` on `stitch` and `run`. `prepare` keeps `--out`,
@@ -439,10 +439,10 @@ recorded as failed with `FILM_BASE_CHANGED`, and no TIFF is left behind.
 (`none` is the default and keeps full resolution). The resize happens
 inside the render, on the *linear-light* values after the gamut clip and
 before the display re-encode — a true Lanczos3 resample
-(`scanny_boy.resample`), not a resample of the finished gamma-encoded
+(`negative_space.resample`), not a resample of the finished gamma-encoded
 pixels, which would darken midtones along high-contrast edges. It never
 upscales: an image already at or below the target is skipped silently,
-and what was applied is recorded in the XMP's `scannyboy:provenance`
+and what was applied is recorded in the XMP's `negativespace:provenance`
 `rendered.downsample` block. An image smaller than the target exports
 at full resolution; no warning, no error.
 
@@ -640,7 +640,7 @@ used again.
 `framelog` reads roll and frame metadata from the Frame log export API
 (`<base-url>/api/framelogger/export/v1`, default base URL
 `https://lonnie-smith.com`); see `docs/METADATA_IMPORT_PLAN.md`. Every
-`framelog` command reads its bearer token from the `SCANNY_BOY_FRAMELOG_TOKEN`
+`framelog` command reads its bearer token from the `NEGATIVE_SPACE_FRAMELOG_TOKEN`
 environment variable (never argv), runs one-shot (never through `serve`), and
 fails with one of the `FRAMELOG_*` codes on a transport or API failure.
 `framelog rolls` emits one `framelog_rolls` event. `framelog roll` fetches one
@@ -744,7 +744,7 @@ reports as `null`. While a live crop exists, spot sets report no markers
 ticked**, an unset key reads as off) makes the stitch seed a `crop` op on
 each negative, shaped to the roll's film format (`setup.format`) and sized to
 the largest window that holds **picture only** — no canvas fill, rebate,
-sprocket holes, bare light or negative holder (`scanny_boy/auto_crop.py`
+sprocket holes, bare light or negative holder (`negative_space/auto_crop.py`
 owns every threshold; they are provisional until the measurement gate in
 `docs/AUTO_CROP_PLAN.md` §9 pins them). The op is an ordinary crop —
 `{"x", "y", "w", "h", "tilt_deg", "canvas", "preset", "source": "auto"}`,
@@ -900,7 +900,7 @@ discriminator (film base is the thinnest thing on the film) locates the
 rebate, and one minimum-area enclosing rectangle of the picture area gives
 a single clockwise angle that squares the rebate's frame boundary with the
 canvas, splitting the difference across the rebate's not-quite-parallel
-edges (`scanny_boy/auto_rotate.py` owns every threshold). When the
+edges (`negative_space/auto_rotate.py` owns every threshold). When the
 estimate survives the clamps, the stitch seeds one `rotate_fine` op —
 params `{"angle_deg": number, "source": "auto"}` — to the negative's
 ordered edits ops log, exactly like a user edit, and emits `edit_recorded`
@@ -942,7 +942,7 @@ preview shows, at 16 bits. A mono roll's export is single-channel, tagged
 with the grey export profile and rendered without a colour matrix. Each
 file carries its export ICC profile embedded, plus Exif and XMP boxes at
 encode time (metadata reaches the file in the same write — there is no
-second pass); the XMP carries a `scannyboy:provenance` record making the
+second pass); the XMP carries a `negativespace:provenance` record making the
 file interpretable without the database. The roll's own files are never
 touched. A colour roll whose manifest predates the `camera_color` block
 fails the export outright with `CAMERA_MATRIX_MISSING` — raised once,
@@ -957,7 +957,7 @@ the rest.
 
 ### `--version`
 
-`scanny-boy --version` prints one plain-text line (`scanny-boy 0.1.0`) and
+`negative-space --version` prints one plain-text line (`negative-space 0.1.0`) and
 exits 0. It is a diagnostic, not part of the event stream: the app never
 calls it, and it is the packaged build's cheapest check that the frozen
 program starts and can read its own package metadata. Every other
@@ -992,14 +992,14 @@ computed default is never rejected this way, only lowered.
 
 `schema.json` is the authoritative JSON Schema for one event line.
 `manifest.schema.json` is the authoritative schema for
-`scanny-boy-manifest.json`, the work directory's conversion record.
+`negative-space-manifest.json`, the work directory's conversion record.
 `roll-manifest.schema.json` is the authoritative schema for a roll's durable
 record as delivered by `roll info`, persisted in the library database
 rather than a JSON file in the roll folder.
 
 ### `serve`
 
-`scanny-boy serve` is the resident helper behind the app's Edit tab. It
+`negative-space serve` is the resident helper behind the app's Edit tab. It
 reads one JSON request object per stdin line
 and writes the ordinary event stream to stdout; it emits nothing of its
 own, so every line on stdout belongs to exactly one request, identified by
@@ -1173,7 +1173,7 @@ staging directories, and reruns the incomplete negative.
 | `ORPHAN_FILE_NOT_REMOVED` | Warning: a removed covered negative's TIFF could not be deleted |
 | `NEGATIVE_NOT_FOUND` | The named `negative_id` does not exist, or has not been stitched |
 | `INVALID_EDIT` | An `edit` subcommand got a direction or argument it does not accept |
-| `FRAMELOG_NO_TOKEN` | `SCANNY_BOY_FRAMELOG_TOKEN` is unset or empty |
+| `FRAMELOG_NO_TOKEN` | `NEGATIVE_SPACE_FRAMELOG_TOKEN` is unset or empty |
 | `FRAMELOG_UNAUTHORIZED` | The Frame log API answered 401 or 403 (token missing, bad, or revoked) |
 | `FRAMELOG_NOT_FOUND` | The Frame log API answered 404 (no such roll) |
 | `FRAMELOG_RATE_LIMITED` | The Frame log API answered 429; the message names `Retry-After` when given |
@@ -1227,7 +1227,7 @@ staging directories, and reruns the incomplete negative.
 | `FILM_BASE_EXPOSURE_MISMATCH` | Warning: a negative's EXIF shutter/aperture/ISO differs from the base frame's; it gets no highlight-lock correction |
 | `SPOT_LIMIT_REACHED` | Warning: the spot detector found more than 500 proposals on a negative and kept the highest-scoring 500; the remedy is a lower `--sensitivity` |
 | `SPOTS_STALE` | Warning: the negative's spot set was detected against a canvas a re-stitch has replaced; it repairs nothing and needs re-detecting |
-| `LIBRARY_DB_UNSUPPORTED` | The library database sits at a migration revision this helper does not know — written by a newer Scanny Boy |
+| `LIBRARY_DB_UNSUPPORTED` | The library database sits at a migration revision this helper does not know — written by a newer Negative Space |
 | `INTERNAL_ERROR` | An unexpected exception reached the top of a command; the message names it. Bug-report material |
 
 ## Exit status

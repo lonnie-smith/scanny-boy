@@ -38,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cli" / "src"))
 
 # The actual production modules, imported rather than reimplemented, so
 # this script cannot silently drift from what production actually does.
-from scanny_boy import charuco, geometry_fit
+from negative_space import charuco, geometry_fit
 
 # The scanning rig's measured magnification: ~168 px/mm, a 6048x4024
 # frame covering ~36x24 mm.

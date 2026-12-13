@@ -98,7 +98,7 @@ makes those decisions easier to find without reading the whole plan.
 
 - One output folder holds one run. It must differ from the input folder
   (`OUTPUT_SAME_AS_INPUT`).
-- An empty folder is valid. A nonempty folder needs a valid Scanny Boy
+- An empty folder is valid. A nonempty folder needs a valid Negative Space
   manifest to be accepted; dot-files (`.DS_Store`, AppleDouble files, etc.)
   are always ignored when judging this.
 - A rerun must match the previous run's sources, hashes, order, grouping,
@@ -112,7 +112,7 @@ makes those decisions easier to find without reading the whole plan.
 
 ## Manifest
 
-- `scanny-boy-manifest.json` is written to a temp file, fsynced, then
+- `negative-space-manifest.json` is written to a temp file, fsynced, then
   renamed into place, so readers never see a half-written manifest.
   `shared/contract/manifest.schema.json` is the authoritative format.
 - The manifest records enough to make Phase 2 safe to build on: run status,
@@ -353,9 +353,9 @@ recorded on `punchlist.md`.
 
 - One output folder holds one stitched roll. Each negative's TIFF is named
   after the first frame of its group, by canonical order.
-- The output folder's record is **`scanny-boy-roll.json`**
+- The output folder's record is **`negative-space-roll.json`**
   (`shared/contract/roll-manifest.schema.json`) — a new file. Phase 1's
-  `scanny-boy-manifest.json` is not renamed; it simply now lives in the work
+  `negative-space-manifest.json` is not renamed; it simply now lives in the work
   directory rather than the output folder.
 - The roll manifest is self-describing without the work directory: sources
   and hashes, film date, conversion and stitch parameters, every threshold
@@ -426,7 +426,7 @@ required per file but its value is not compared across a roll.
   directory, reusing the identical `RunModel`, progress view, and results
   view.
 - **Known, deliberate limitation:** `probe --out` was never extended to
-  understand `scanny-boy-roll.json`, so it cannot compute an itemized list of
+  understand `negative-space-roll.json`, so it cannot compute an itemized list of
   what a rerun or re-stitch into an already-published output folder would
   replace. The app works around the resulting false `OUTPUT_NOT_EMPTY` for a
   folder that legitimately holds a prior roll, and asks for one general,
@@ -471,15 +471,15 @@ move to the metadata stage, below); a freshly stitched TIFF now carries its
 first frame's **real** capture timestamp, and only gets a synthetic,
 ordered one once metadata is applied; and Phase 1's long-standing
 profile/curve mismatch is fixed by replacing the embedded ICC profile
-(`ScannyBoy-ROMM-LibRaw-v4.icc`) — every TIFF's bytes and hash change, no
+(`NegativeSpace-ROMM-LibRaw-v4.icc`) — every TIFF's bytes and hash change, no
 pixel value does (`punchlist.md`).
 
 ## The library and rolls
 
-- One library folder (`~/Pictures/Scanny Boy` by default, relocatable
+- One library folder (`~/Pictures/Negative Space` by default, relocatable
   through Settings) holds every roll as a direct child. The filesystem is
   the only source of truth — no index, no registry — and `roll list`
-  scans it one level deep for `scanny-boy-roll.json`, server-side; the app
+  scans it one level deep for `negative-space-roll.json`, server-side; the app
   never enumerates the library or parses a roll manifest itself.
 - `roll_id` is a UUID, generated once, never in a path. `roll_name` is free
   text; the folder name is a slug of it (NFC-normalised,
@@ -600,7 +600,7 @@ pixel value does (`punchlist.md`).
   count, and Apply — driven through the same shared `RunModel`/
   `CLISession` as Run and re-stitch, not a parallel mechanism.
 - Swift reads a roll only through `roll list` and `roll info`, never by
-  parsing `scanny-boy-roll.json` or walking the library itself.
+  parsing `negative-space-roll.json` or walking the library itself.
 
 ## Scope Phase 3 does not cover
 
@@ -788,7 +788,7 @@ authoritative; this section only makes the decisions findable.
   `FLATFIELD_ASPECT_MISMATCH` — a warning, not a failure.
 - **Storage**: gain maps live beside the library database and previews in
   Application Support (`flatfield_root()` = `library_db_path().parent /
-  "flatfield"`, mirroring `previews_root()`), so `SCANNY_BOY_LIBRARY_DB`
+  "flatfield"`, mirroring `previews_root()`), so `NEGATIVE_SPACE_LIBRARY_DB`
   relocates them and tests get isolation for free. One float32
   `(h, w, 3)` array plus a format version in an `.npz`. The profile is
   **self-contained**: once created, the reference file can move or be
@@ -907,7 +907,7 @@ Consequences, all intended:
   Phase 2 amendment above ("The colour decode curve"), which locked LibRaw's
   measured curve into these helpers; the curve measurement was correct but
   the curve itself is no longer wanted.
-- **A new ICC profile** (`ScannyBoy-Linear-ProPhoto-v1.icc` at the time;
+- **A new ICC profile** (`NegativeSpace-Linear-ProPhoto-v1.icc` at the time;
   renamed `ScannyBoy-Linear-v1.icc`, its primaries claim retired — see
   "Two ICC profiles, and the profile is never load-bearing" (D-2) and
   docs/PROFILE_HONESTY_PLAN.md), generated by
@@ -915,7 +915,7 @@ Consequences, all intended:
   byte-identical from the upstream ProPhoto-v4 source, with a **linear**
   TRC (parametric type 0, g = 1.0): the truth about the pixels' transfer.
   This
-  supersedes `ScannyBoy-ROMM-LibRaw-v4.icc`. NegPy reads an input profile's
+  supersedes `NegativeSpace-ROMM-LibRaw-v4.icc`. NegPy reads an input profile's
   primaries only, never its declared TRC, so the boundary behaves as its
   doc assumes.
 - **Previews are display-encoded.** The published TIFF is linear, so
@@ -1467,7 +1467,7 @@ first convert, locked when the first negative publishes, measured by
 A stitched canvas comes out in whatever orientation the strip was scanned.
 **Auto-rotation is a nondestructive edit, never a pixel change at stitch
 time**: the stitch stage measures one rebate-squaring angle on the encoded
-composite (`scanny_boy/auto_rotate.py`), seeds one `rotate_fine` ops-log
+composite (`negative_space/auto_rotate.py`), seeds one `rotate_fine` ops-log
 entry — params `{"angle_deg": number, "source": "auto"}`, emitted as
 `edit_recorded` — on each *newly published* negative, and stops there. The
 published TIFF is never rotated; the pixels are transformed only where the
@@ -2091,13 +2091,13 @@ signing story, at the price of abandoning the event contract both sides'
 tests are written against.
 
 **Startup is imports, not `fork`.** §0.1. Process creation measures 20 ms;
-`import scanny_boy.cli` measured ~0.70 s, nearly all of it pulling the
+`import negative_space.cli` measured ~0.70 s, nearly all of it pulling the
 whole application eagerly (cv2 through `film_base`, scipy through
 `calibration`, alembic through `library.db`). This is what made the
 cheap stage worth doing first: §1's lazy imports recover a real fraction of
 the startup for a few hours of work and no architectural risk, and the same
 work shortens the daemon's cold start. After §1 a bare `import
-scanny_boy.cli` is ~0.05 s; what remains on render commands is cv2 and
+negative_space.cli` is ~0.05 s; what remains on render commands is cv2 and
 SQLAlchemy, reached through the subcommand modules at dispatch time, and §2
 makes even that a once-per-process cost.
 

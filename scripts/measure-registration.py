@@ -7,7 +7,7 @@ approved. This script produces them as GitHub-flavoured Markdown
 on stdout, so the report can be regenerated rather than remembered.
 
 **This script deliberately duplicates logic that also lives under
-`cli/src/scanny_boy/`.** Every algorithm here is
+`cli/src/negative_space/`.** Every algorithm here is
 written to match those modules' own implementation independently — the colour
 transfer, the detection image, the rigid re-fit,
 the two-step layout solve, the feather blend — so this script is something to
@@ -50,8 +50,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cli" / "src"))
 
 # Imported after the path insert above, so this runs from a checkout without
 # the package installed, exactly as `measure-concurrency.py` does it.
-from scanny_boy.pipeline import run_convert
-from scanny_boy.raw_decode import RAW_PARAMS
+from negative_space.pipeline import run_convert
+from negative_space.raw_decode import RAW_PARAMS
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_NEF_DIR = ROOT / "tests" / "fixtures" / "nef"
@@ -103,7 +103,7 @@ MEASURE_MAX_RMS_PX = 10.0
 
 # The production decode is linear (raw_decode.RAW_PARAMS: gamma=(1, 1),
 # output_color=raw, unity WB), so the harness's decode/encode pair is plain
-# fixed-point scaling — see cli/src/scanny_boy/linear.py.
+# fixed-point scaling — see cli/src/negative_space/linear.py.
 MAX_CODE = 65535
 
 MASK_ERODE_PX = 5  # Lanczos4 support radius 4, plus one
@@ -1256,7 +1256,7 @@ def _stitch_child(negative: str, work: Path, out: Path, detector: str) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--nef-dir", type=Path, default=DEFAULT_NEF_DIR, dest="nef_dir")
-    parser.add_argument("--out", type=Path, default=Path("/tmp/scanny-p2-1"))
+    parser.add_argument("--out", type=Path, default=Path("/tmp/negative-space-p2-1"))
     parser.add_argument("--work", type=Path, default=None)
     parser.add_argument("--tables", default="all")
     parser.add_argument("--detector", default=None)

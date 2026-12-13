@@ -17,7 +17,7 @@ the published TIFFs are large (~250 MB) and the machine here is loaded.
 
 The roll manifest comes from the library database. Opening that database
 runs migrations and WAL pragmas (writes), so for a read-only calibration
-copy `library.db*` somewhere and point `SCANNY_BOY_LIBRARY_DB` at the copy.
+copy `library.db*` somewhere and point `NEGATIVE_SPACE_LIBRARY_DB` at the copy.
 
     uv run --project cli python cli/tools/measure_deband.py \\
         --roll "/path/to/roll" --tiff 20260920-165541_01.tif \\
@@ -37,9 +37,9 @@ import cv2
 import numpy as np
 import tifffile
 
-from scanny_boy import deband, normalization
-from scanny_boy import deband_support as ds
-from scanny_boy.roll_manifest import load_roll_manifest
+from negative_space import deband, normalization
+from negative_space import deband_support as ds
+from negative_space.roll_manifest import load_roll_manifest
 
 HELD_OUT_BLOCK_ROWS = 32
 CONTACT_SHEET_WIDTH = 1400

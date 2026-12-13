@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "ScannyBoyEvent",
-  "description": "One line of stdout emitted by the scanny-boy CLI. See CONTRACT.md.",
+  "title": "NegativeSpaceEvent",
+  "description": "One line of stdout emitted by the negative-space CLI. See CONTRACT.md.",
   "type": "object",
   "definitions": {
     "eventType": {
@@ -339,7 +339,7 @@
     },
     "request_id": {
       "type": "string",
-      "description": "Present when the event belongs to one request answered by `scanny-boy serve` (protocol 18); one-shot invocations emit events without it."
+      "description": "Present when the event belongs to one request answered by `negative-space serve` (protocol 18); one-shot invocations emit events without it."
     }
   },
   "allOf": [

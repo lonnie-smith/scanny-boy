@@ -45,13 +45,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cli" / "src"))
 
 # Imported after the path insert above, exactly as measure-stitch-quality.py
 # does it: the actual production modules, never reimplemented.
-from scanny_boy import composite as composite_module
-from scanny_boy import layout as layout_module
-from scanny_boy import registration as registration_module
-from scanny_boy.cancellation import CancellationToken
-from scanny_boy.detection import build_detection_image
-from scanny_boy.linear import decode_to_linear
-from scanny_boy.raw_decode import decode_raw
+from negative_space import composite as composite_module
+from negative_space import layout as layout_module
+from negative_space import registration as registration_module
+from negative_space.cancellation import CancellationToken
+from negative_space.detection import build_detection_image
+from negative_space.linear import decode_to_linear
+from negative_space.raw_decode import decode_raw
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_NEF_DIR = ROOT / "tests" / "fixtures" / "nef"
@@ -306,7 +306,7 @@ def print_report(negative: str, measurements: list[ExponentMeasurement]) -> None
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--nef-dir", type=Path, default=DEFAULT_NEF_DIR, dest="nef_dir")
-    parser.add_argument("--out", type=Path, default=Path("/tmp/scanny-feather-exponent"))
+    parser.add_argument("--out", type=Path, default=Path("/tmp/negative-space-feather-exponent"))
     parser.add_argument("--exponents", default=",".join(str(v) for v in DEFAULT_EXPONENTS))
     parser.add_argument(
         "--negatives", default=",".join(NEGATIVES),
