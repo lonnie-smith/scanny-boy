@@ -12,7 +12,9 @@ and the boxes; this module *builds* the two box payloads:
 - `build_exif` — a little-endian TIFF stream: IFD0 with
   `ImageDescription` (270) and `Model` (272, the roll's camera), plus the
   nested EXIF IFD with `DateTimeOriginal` (36867), `SubSecTimeOriginal`
-  (37521), `LensModel` (42036) and `ISOSpeedRatings` (34855, SHORT — only
+  (37521), `LensModel` (42036), `FocalLength` (37386, RATIONAL — the first
+  `<n>mm` in the lens label; none for a zoom range or a label without
+  millimetres) and `ISOSpeedRatings` (34855, SHORT — only
   when the roll's ISO text is a plain integer 1..65535, optionally
   prefixed `ISO`; anything else is left to the XMP). Built with
   `tifftools` over an in-memory 1x1 placeholder image — readers take the
@@ -20,6 +22,7 @@ and the boxes; this module *builds* the two box payloads:
   offsets by hand is the fiddliest part of this and there is no reason
   to do it.
 - `build_xmp` — the XMP packet: `dc:description` (the caption),
+  `dc:subject` (a `Film: <stock>` keyword, when the roll's film is set),
   `photoshop:City`, `photoshop:State`, the roll's `scannyboy:film` and
   `scannyboy:iso` (verbatim text, when set), and the
   `scannyboy:provenance` record (the file's interpretability record —
@@ -62,6 +65,7 @@ DATE_TIME_ORIGINAL = 36867
 SUBSEC_TIME_ORIGINAL = 37521
 LENS_MODEL = 42036
 ISO_SPEED_RATINGS = 34855
+FOCAL_LENGTH = 37386
 OFFSET_TIME_ORIGINAL = 36881
 GPS_IFD_POINTER = 34853
 
@@ -75,12 +79,25 @@ GPS_H_POSITIONING_ERROR = 31
 
 _ISO_PATTERN = re.compile(r"(?:ISO\s*)?(\d{1,5})", re.IGNORECASE)
 
+# A focal length in a lens label: a number of millimetres (`50mm`,
+# `52.5 mm`). A zoom range (`24-70mm`, `24 to 70mm`) has no single focal
+# length, so it is matched separately and rejected.
+_FOCAL_PATTERN = re.compile(r"(?<![\d.])(\d{1,4}(?:\.\d{1,2})?)\s*mm\b", re.IGNORECASE)
+_ZOOM_PATTERN = re.compile(
+    r"\d+(?:\.\d+)?\s*(?:mm)?\s*(?:-|\u2013|\u2014|to)\s*\d+(?:\.\d+)?\s*mm\b",
+    re.IGNORECASE,
+)
+
 # The provenance record's namespace: a JSON string in a
 # `scannyboy:provenance` property — what makes an exported file
 # interpretable without the database.
 SCANNY_BOY_NS = "http://scannyboy.local/ns/1.0/"
 IPTC_CORE_NS = "http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/"
 EXIF_NS = "http://ns.adobe.com/exif/1.0/"
+
+# The XMP keyword (`dc:subject`) carrying the roll's film stock, which
+# Lightroom shows and filters on: `Film: Kodak Tri-X 400`.
+FILM_KEYWORD_PREFIX = "Film: "
 
 _OFFSET_PATTERN = re.compile(r"[+-]\d{2}:\d{2}")
 _SECONDS_DENOMINATOR = 10000
@@ -131,6 +148,27 @@ def parse_iso(text: str | None) -> int | None:
         return None
     value = int(match.group(1))
     return value if 1 <= value <= 65535 else None
+
+
+def parse_focal_length(lens: str | None) -> tuple[int, int] | None:
+    """The EXIF `FocalLength` RATIONAL (numerator, denominator, in mm) for
+    a free-text lens label, or `None`. Takes the first `<number>mm` in the
+    label (`"Nikkor 105mm f/2.5"` -> 105/1, `"52.5mm"` -> 525/10); the
+    aperture (`f/1.4`) is never mistaken for it. A zoom range
+    (`"24-70mm f/2.8"`), a label without a millimetre figure, and a zero
+    yield `None` — no tag rather than a guess."""
+    if lens is None or _ZOOM_PATTERN.search(lens):
+        return None
+    match = _FOCAL_PATTERN.search(lens)
+    if match is None:
+        return None
+    text = match.group(1)
+    whole, _, fraction = text.partition(".")
+    denominator = 10 ** len(fraction)
+    numerator = int(whole + fraction)
+    if numerator == 0:
+        return None
+    return numerator, denominator
 
 
 def export_metadata_for(
@@ -197,6 +235,13 @@ def _xmp_packet(metadata: ExportMetadata, provenance: dict) -> str:
     user-set fields appear only when set. `dc:description` is an `Alt`
     container with the `x-default` language item, as photo managers
     expect."""
+    subject = ""
+    if metadata.film is not None:
+        subject = (
+            "<dc:subject><rdf:Bag>"
+            f"<rdf:li>{escape(FILM_KEYWORD_PREFIX + metadata.film)}</rdf:li>"
+            "</rdf:Bag></dc:subject>"
+        )
     description_items = ""
     if metadata.caption is not None:
         description_items = (
@@ -264,7 +309,7 @@ def _xmp_packet(metadata: ExportMetadata, provenance: dict) -> str:
         'xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/" '
         f"{extra_namespaces}"
         f'xmlns:scannyboy="{SCANNY_BOY_NS}">'
-        f"{description_items}{city}{state}{location}{gps}{film}{iso}"
+        f"{description_items}{subject}{city}{state}{location}{gps}{film}{iso}"
         f"{framelog}{provenance_items}"
         "</rdf:Description>"
         "</rdf:RDF>"
@@ -346,6 +391,12 @@ def _exif_ifd_tags(metadata: ExportMetadata) -> dict[int, dict]:
             "data": metadata.lens,
             "datatype": tifftools.Datatype.ASCII,
         }
+    focal_length = parse_focal_length(metadata.lens)
+    if focal_length is not None:
+        tags[FOCAL_LENGTH] = {
+            "data": list(focal_length),
+            "datatype": tifftools.Datatype.RATIONAL,
+        }
     iso = parse_iso(metadata.iso)
     if iso is not None:
         tags[ISO_SPEED_RATINGS] = {
@@ -360,9 +411,9 @@ def _exif_ifd_tags(metadata: ExportMetadata) -> dict[int, dict]:
     return dict(sorted(tags.items()))
 
 
-def build_exif(metadata: ExportMetadata, image_description: str) -> bytes:
+def build_exif(metadata: ExportMetadata) -> bytes:
     """The `Exif` box's payload: a little-endian TIFF stream whose IFD0
-    carries `ImageDescription` and `Model`, with the nested EXIF IFD
+    carries `ImageDescription` (the caption, only when set) and `Model`, with the nested EXIF IFD
     beside them. `tifftools` builds it over an in-memory 1x1 placeholder
     image — the tags live in IFD0, and readers of the box ignore the
     strip. Same tags, same effective-value fallback rules, and the same
@@ -372,23 +423,26 @@ def build_exif(metadata: ExportMetadata, image_description: str) -> bytes:
     tifffile.imwrite(buffer, [[0]], dtype=np.uint8)
     buffer.seek(0)
     info = tifftools.read_tiff(buffer)
-    add_metadata_tags(info["ifds"][0], metadata, image_description)
+    add_metadata_tags(info["ifds"][0], metadata)
     out = io.BytesIO()
     tifftools.write_tiff(info, out)
     return out.getvalue()
 
 
-def add_metadata_tags(
-    ifd0: dict, metadata: ExportMetadata, image_description: str
-) -> None:
-    """Sets `ImageDescription`, `Model`, and the nested EXIF and GPS IFDs
-    on a `tifftools` IFD0 in place — the shared body of `build_exif`'s
+def add_metadata_tags(ifd0: dict, metadata: ExportMetadata) -> None:
+    """Sets `ImageDescription` (the caption), `Model`, and the nested EXIF and
+    GPS IFDs on a `tifftools` IFD0 in place — the shared body of `build_exif`'s
     in-memory Exif box and a TIFF export's own IFD0. A field nobody set
     writes nothing."""
-    ifd0["tags"][270] = {
-        "data": image_description,
-        "datatype": tifftools.Datatype.ASCII,
-    }
+    # ImageDescription is the user's caption and nothing else: no caption,
+    # no tag (a base TIFF's placeholder description is removed).
+    if metadata.caption is not None:
+        ifd0["tags"][270] = {
+            "data": metadata.caption,
+            "datatype": tifftools.Datatype.ASCII,
+        }
+    else:
+        ifd0["tags"].pop(270, None)
     if metadata.camera is not None:
         ifd0["tags"][MODEL] = {
             "data": metadata.camera,
