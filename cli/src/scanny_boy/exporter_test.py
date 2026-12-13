@@ -21,7 +21,6 @@ from scanny_boy.edits import run_edit_flip, run_edit_rotate, run_edit_tone
 from scanny_boy.edits_test import _tone_params
 from scanny_boy.events import Code, ExportDone, WarningEvent
 from scanny_boy.exporter import (
-    EXPORT_IMAGE_DESCRIPTION_SUFFIX,
     ExportFailure,
     applied_downsample,
     apply_edits,
@@ -651,8 +650,9 @@ def test_export_writes_roll_metadata(two_negative_roll_with_metadata, tmp_path):
     assert _exif_tag(tags, 34855) == [400]
     assert "scannyboy:film>Kodak Tri-X 400<" in xmp
     assert "scannyboy:iso>400<" in xmp
-    # The ImageDescription is the short human string.
-    assert tags[270]["data"] == f"{_NEGATIVE_ID}{EXPORT_IMAGE_DESCRIPTION_SUFFIX}"
+    # ImageDescription is the caption and nothing else.
+    assert tags[270]["data"] == "harbor morning"
+    assert "<dc:subject><rdf:Bag><rdf:li>Film: Kodak Tri-X 400</rdf:li>" in xmp
 
 
 def _assert_carries_the_roll_values(destination: Path, **expected: str) -> None:

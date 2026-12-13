@@ -91,7 +91,6 @@ from scanny_boy.roll_manifest import NegativeRecord, RollManifest, load_roll_man
 
 EmitFn = Any
 
-EXPORT_IMAGE_DESCRIPTION_SUFFIX = ": Scanny Boy export"
 
 DOWNSAMPLE_CHOICES = ("none", "6048", "9072", "12096")
 
@@ -107,7 +106,6 @@ FORMAT_CHOICES = (FORMAT_JXL, FORMAT_TIFF)
 
 TIFF_SUFFIX = ".tif"
 NEGATIVE_NAME_SUFFIX = "-negative"
-NEGATIVE_IMAGE_DESCRIPTION_SUFFIX = ": Scanny Boy stitched negative export"
 
 
 def export_filename(published_name: str, mode: str, fmt: str) -> str:
@@ -197,22 +195,6 @@ def applied_downsample(image: np.ndarray, long_edge: int | None) -> int | None:
     the same fact, since the render answers it again independently)."""
     size = resample.target_size(image.shape[0], image.shape[1], long_edge)
     return None if size is None else long_edge
-
-
-def export_image_description(
-    negative: NegativeRecord, mode: str = MODE_POSITIVE
-) -> str:
-    """The export's `ImageDescription`: the short human string. The
-    interpretability record — the negative's `normalization` block —
-    moved to the XMP's `scannyboy:provenance`, where it belongs: after
-    the render the pixels are no longer the encoded thing that record
-    describes."""
-    suffix = (
-        NEGATIVE_IMAGE_DESCRIPTION_SUFFIX
-        if mode == MODE_NEGATIVE
-        else EXPORT_IMAGE_DESCRIPTION_SUFFIX
-    )
-    return f"{negative.negative_id}{suffix}"
 
 
 def camera_matrix_for(roll: RollManifest) -> np.ndarray | None:
@@ -732,13 +714,12 @@ def _write_file(
     """Encodes `pixels` in `fmt` with the metadata built at encode time —
     the one place both modes and both formats meet the disk."""
     metadata = export_metadata_for(roll, negative)
-    description = export_image_description(negative, mode)
     xmp = build_xmp(metadata, provenance)
     icc = load_icc_profile(profile_kind)
     if fmt == FORMAT_TIFF:
-        _write_tiff_export(destination, pixels, icc, metadata, description, xmp)
+        _write_tiff_export(destination, pixels, icc, metadata, xmp)
         return
-    exif = build_exif(metadata, description) if metadata.has_any else None
+    exif = build_exif(metadata) if metadata.has_any else None
     jxl_writer.write_jxl(destination, pixels, icc_profile=icc, exif=exif, xmp=xmp)
 
 
@@ -747,7 +728,6 @@ def _write_tiff_export(
     pixels: np.ndarray,
     icc_profile: bytes,
     metadata: Any,
-    description: str,
     xmp: bytes,
 ) -> None:
     """The TIFF export: `tiff_writer.write_base_tiff` (uint16, Deflate with
@@ -763,7 +743,7 @@ def _write_tiff_export(
             base,
             pixels,
             tiff_writer.BaseTiffTags(
-                description=description,
+                description="",
                 software=tiff_writer.software_tag_value(),
                 conversion_time=datetime.datetime.now(datetime.UTC).astimezone(),
                 icc_profile=icc_profile,
@@ -771,7 +751,7 @@ def _write_tiff_export(
         )
         info = tifftools.read_tiff(str(base))
         ifd0 = info["ifds"][0]
-        add_metadata_tags(ifd0, metadata, description)
+        add_metadata_tags(ifd0, metadata)
         ifd0["tags"][XMP_DESCRIPTION] = {
             "data": xmp,
             "datatype": tifftools.Datatype.BYTE,

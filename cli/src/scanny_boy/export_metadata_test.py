@@ -14,11 +14,13 @@ import tifftools
 from tifftools.constants import Tag
 
 from scanny_boy.export_metadata import (
+    FOCAL_LENGTH,
     ISO_SPEED_RATINGS,
     ExportMetadata,
     build_exif,
     build_xmp,
     export_metadata_for,
+    parse_focal_length,
     parse_iso,
 )
 from scanny_boy.roll_manifest import (
@@ -69,7 +71,7 @@ def _all_fields(metadata: ExportMetadata) -> dict[str, str | None]:
 
 
 def _ifd0(metadata: ExportMetadata) -> dict:
-    info = tifftools.read_tiff(io.BytesIO(build_exif(metadata, "description")))
+    info = tifftools.read_tiff(io.BytesIO(build_exif(metadata)))
     return info["ifds"][0]["tags"]
 
 
@@ -193,10 +195,28 @@ def test_film_and_iso_are_xml_escaped():
     assert b"<scannyboy:film>Tri-X &lt;400&gt; &amp; co</scannyboy:film>" in xmp
 
 
+def test_film_lands_in_the_xmp_as_a_dc_subject_keyword():
+    xmp = build_xmp(ExportMetadata(film="Kodak Tri-X 400 & co"), {}).decode()
+    root = ET.fromstring(xmp[xmp.index("<x:xmpmeta") : xmp.index("</x:xmpmeta>") + 12])
+    ns = {"dc": "http://purl.org/dc/elements/1.1/"}
+    items = [li.text for li in root.findall(".//dc:subject//{*}li", ns)]
+    assert items == ["Film: Kodak Tri-X 400 & co"]
+
+
+def test_image_description_is_the_caption_only():
+    with_caption = tifftools.read_tiff(
+        io.BytesIO(build_exif(ExportMetadata(caption="harbor", camera="F3")))
+    )
+    assert with_caption["ifds"][0]["tags"][270]["data"] == "harbor"
+    without = tifftools.read_tiff(io.BytesIO(build_exif(ExportMetadata(camera="F3"))))
+    assert 270 not in without["ifds"][0]["tags"]
+
+
 def test_unset_film_and_iso_write_no_xmp_properties():
     xmp = build_xmp(ExportMetadata(city="Porto"), {}).decode()
     assert "scannyboy:film>" not in xmp
     assert "scannyboy:iso>" not in xmp
+    assert "dc:subject" not in xmp
 
 
 def test_iso_lands_in_the_exif_ifd_as_a_short():
@@ -226,6 +246,31 @@ def test_parse_iso_bounds():
     assert parse_iso("65535") == 65535
     assert parse_iso("65536") is None
     assert parse_iso(None) is None
+
+
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [
+        ("50mm f/1.4", (50, 1)),
+        ("Nikkor 105mm f/2.5", (105, 1)),
+        ("52.5 mm", (525, 10)),
+        ("35MM", (35, 1)),
+        ("f/1.4 50mm", (50, 1)),
+    ],
+)
+def test_focal_length_is_derived_from_the_lens_label(label, expected):
+    assert parse_focal_length(label) == expected
+    tags = _exif_ifd_tags(ExportMetadata(lens=label))
+    assert tags[FOCAL_LENGTH]["datatype"] == tifftools.Datatype.RATIONAL
+    assert tags[FOCAL_LENGTH]["data"] == list(expected)
+
+
+@pytest.mark.parametrize(
+    "label", [None, "", "Summicron", "50 f/2", "24-70mm f/2.8", "70 to 200mm", "0mm"]
+)
+def test_no_focal_length_tag_when_the_label_has_no_single_one(label):
+    assert parse_focal_length(label) is None
+    assert FOCAL_LENGTH not in _exif_ifd_tags(ExportMetadata(lens=label))
 
 
 def test_the_full_resolved_record_round_trips_through_both_payloads():
@@ -279,7 +324,7 @@ def test_southern_western_hemispheres_use_refs_and_positive_values():
 def test_gps_ifd_is_independently_readable_by_exifread():
     import exifread
 
-    blob = build_exif(ExportMetadata(latitude=-33.8688, longitude=151.2093), "d")
+    blob = build_exif(ExportMetadata(latitude=-33.8688, longitude=151.2093))
     tags = exifread.process_file(io.BytesIO(blob), details=False)
     assert str(tags["GPS GPSLatitudeRef"]) == "S"
     assert str(tags["GPS GPSLongitudeRef"]) == "E"
