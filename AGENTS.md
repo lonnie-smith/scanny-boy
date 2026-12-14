@@ -26,7 +26,7 @@ output, and a crashed worker reports less usefully than a serial failure.
 Two fixtures carry most of the suite's cost and are cached; know about them
 before you add tests:
 
-- **`work_dir`** (in `src/scanny_boy/conftest.py`) is a Phase 1 work
+- **`work_dir`** (in `src/negative_space/conftest.py`) is a Phase 1 work
   directory with one negative. Take the fixture — it is a ~3 ms `copytree`
   of a per-session template. Call `work_dir_support.make_work_dir` directly
   only for a shape the default does not cover (more negatives, a
@@ -43,16 +43,16 @@ importer.
 
 The Swift test target has the same two tiers: the multi-minute integration
 scenarios (real conversions and runs through the bundled helper) skip unless
-the environment sets `SCANNY_BOY_SLOW_TESTS=1`. Probe-level and model-level
+the environment sets `NEGATIVE_SPACE_SLOW_TESTS=1`. Probe-level and model-level
 tests always run. Use the script — never a bare `xcodebuild`:
 
 ```bash
 ./scripts/test-mac.sh                       # ~35s, about 4 lines of output
-./scripts/test-mac.sh -only-testing:ScannyBoyTests/EditModelTests
-SCANNY_BOY_SLOW_TESTS=1 ./scripts/test-mac.sh
+./scripts/test-mac.sh -only-testing:NegativeSpaceTests/EditModelTests
+NEGATIVE_SPACE_SLOW_TESTS=1 ./scripts/test-mac.sh
 ```
 
-The script runs `xcodegen generate` first, because `mac/ScannyBoy.xcodeproj`
+The script runs `xcodegen generate` first, because `mac/NegativeSpace.xcodeproj`
 is generated and gitignored — a Swift file added since the last generation is
 simply missing from the project, and the build then fails with a
 "Cannot find type 'X' in scope" that points at correct source. It also passes
@@ -67,11 +67,11 @@ are absent.
 ## Development data is isolated from the installed app
 
 `AppEnvironment` (Swift) picks a profile: Release builds are *production*,
-Debug builds are *development* (`ScannyBoy-Dev` support and cache folders,
-`~/Pictures/Scanny Boy Dev*`, a `.dev` preferences suite) and the hosted unit
+Debug builds are *development* (`NegativeSpace-Dev` support and cache folders,
+`~/Pictures/Negative Space Dev*`, a `.dev` preferences suite) and the hosted unit
 tests use throwaway temp directories. The Python side defaults to the
-`ScannyBoy-Dev` database unless it is the frozen helper or
-`SCANNY_BOY_LIBRARY_DB` is set. When you add a new place the app reads or
+`NegativeSpace-Dev` database unless it is the frozen helper or
+`NEGATIVE_SPACE_LIBRARY_DB` is set. When you add a new place the app reads or
 writes (a folder, a cache, a preference), route it through `AppEnvironment`
 rather than naming `~/Library/...` or `~/Pictures/...` directly, and do not
 run `scripts/clean-start.sh --production`.
@@ -83,8 +83,8 @@ gate-B stitching scans and later sessions, so it keeps growing. The six
 appendix A sample files (`_DSC4638`-`_DSC4640`, `_DSC4644`-`_DSC4646`) are
 therefore **not contiguous in the shared folder's catalogue**. Tests that
 select them must probe/convert a staged directory holding only those files
-(`stage_samples` in `cli/src/scanny_boy/sample_nef_support.py`,
-`SampleFixtures.stagedDirectory()` in `mac/ScannyBoyTests/TestSupport.swift`)
+(`stage_samples` in `cli/src/negative_space/sample_nef_support.py`,
+`SampleFixtures.stagedDirectory()` in `mac/NegativeSpaceTests/TestSupport.swift`)
 rather than passing `tests/fixtures/nef/` itself.
 
 `tests/fixtures/flatfield/bare-light.dng` is a committed synthetic bare-light

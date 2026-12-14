@@ -1,4 +1,4 @@
-# Scanny Boy
+# Negative Space
 
 A macOS desktop app for turning Nikon Z f RAW film-negative scans into
 stitched, upright 16-bit RGB TIFFs — one file per negative, registered and
@@ -28,7 +28,7 @@ profile, and the Python dependencies themselves) keep their own licences; see
 
 - [`mac/`](mac/) — the SwiftUI macOS app. Its Xcode project is generated, not
   committed; see "Building the app" below.
-- [`cli/`](cli/) — the Python command-line program, packaged as `scanny-boy`.
+- [`cli/`](cli/) — the Python command-line program, packaged as `negative-space`.
   It contains all file discovery, validation, sorting, grouping, RAW
   conversion, registration, compositing, and manifest logic.
 - [`shared/contract/`](shared/contract/) — the interface between the two: the
@@ -71,9 +71,9 @@ anything to open.
    ./scripts/build-cli.sh
    ```
 
-   This uses PyInstaller to build `cli/dist/ScannyBoyCLI.app` — a
+   This uses PyInstaller to build `cli/dist/NegativeSpaceCLI.app` — a
    self-contained copy of the CLI with no Python dependency at run time — and
-   copies it to `mac/ScannyBoy/Helpers/ScannyBoyCLI.app`. This staged copy is
+   copies it to `mac/NegativeSpace/Helpers/NegativeSpaceCLI.app`. This staged copy is
    build output, not source, and is not committed; run this script again
    whenever the Python program changes.
 
@@ -84,7 +84,7 @@ anything to open.
    ```
 
    `mac/project.yml` is the source of truth for the project; the generated
-   `mac/ScannyBoy.xcodeproj` is not committed and must be regenerated after
+   `mac/NegativeSpace.xcodeproj` is not committed and must be regenerated after
    pulling changes that touch it. Generation fails if step 2 hasn't run yet,
    because `project.yml` names the staged helper app in a copy-files build
    phase.
@@ -92,7 +92,7 @@ anything to open.
 4. **Open and run it:**
 
    ```bash
-   open mac/ScannyBoy.xcodeproj
+   open mac/NegativeSpace.xcodeproj
    ```
 
    Or build and test from the command line:
@@ -101,8 +101,8 @@ anything to open.
    ./scripts/test-mac.sh
    ```
 
-The finished app copies `ScannyBoyCLI.app` into
-`ScannyBoy.app/Contents/Helpers/` at build time (a permitted nested-code
+The finished app copies `NegativeSpaceCLI.app` into
+`NegativeSpace.app/Contents/Helpers/` at build time (a permitted nested-code
 location — never `Contents/Resources`) and signs it before the outer app, so
 the shipped app has no Python dependency of its own.
 
@@ -121,7 +121,7 @@ large type, the roll it is adding to: the roll selected in the sidebar when
 it was opened.
 
 **The library.** The sidebar lists every roll under the library base
-(`~/Pictures/Scanny Boy` by default, relocatable from **Settings**), each
+(`~/Pictures/Negative Space` by default, relocatable from **Settings**), each
 showing its name and how many negatives it holds. **+** creates a roll —
 asking only for a name, then offering **Tethered Capture** and **Add Scans**
 buttons that create the roll and open that window on it straight away — and
@@ -185,7 +185,7 @@ renders each negative as a positive with every edit applied and writes it
 as a 16-bit lossless JPEG XL into a folder of your choosing.
 
 Every roll is recorded in one library SQLite database
-(`~/Library/Application Support/ScannyBoy/library.db`) — sources, every run,
+(`~/Library/Application Support/NegativeSpace/library.db`) — sources, every run,
 per-negative layout and quality metrics, thresholds in force, and each
 negative's ordered edit ops — while the roll folder holds the stitched
 TIFFs themselves. The CLI renders each negative's small preview, so the app
@@ -253,7 +253,7 @@ Both are also run in CI on every pull request (`.github/workflows/ci.yml`).
 The Python run is parallel by default (`-n 8`, from `cli/pyproject.toml`) and
 takes about a minute; add `-n 0` to run it serially while debugging a single
 test. `scripts/test-mac.sh` regenerates the Xcode project before building —
-`mac/ScannyBoy.xcodeproj` is generated and gitignored, so a newly added Swift
+`mac/NegativeSpace.xcodeproj` is generated and gitignored, so a newly added Swift
 file is absent from it until you do — and runs `xcodebuild` with `-quiet`, so
 a passing run prints a handful of lines rather than about 1700.
 
@@ -261,19 +261,19 @@ a passing run prints a handful of lines rather than about 1700.
 
 Only a Release build (what `scripts/install-mac.sh` puts in `~/Applications`)
 uses your real data. A Debug build — running from Xcode, `xcodebuild`, or the
-tests — keeps its own: preferences in a `com.lonniesmith.scanny-boy.dev`
-suite, `~/Library/Application Support/ScannyBoy-Dev` (library database,
-previews, gain maps, locks), `~/Library/Caches/ScannyBoy-Dev`,
-`~/Pictures/Scanny Boy Dev` and `~/Pictures/Scanny Boy Dev Captures`. The
+tests — keeps its own: preferences in a `com.lonniesmith.negative-space.dev`
+suite, `~/Library/Application Support/NegativeSpace-Dev` (library database,
+previews, gain maps, locks), `~/Library/Caches/NegativeSpace-Dev`,
+`~/Pictures/Negative Space Dev` and `~/Pictures/Negative Space Dev Captures`. The
 unit tests go further and use throwaway temp directories. The CLI behaves the
 same way: run from a checkout (not the packaged helper) it defaults to the
-`ScannyBoy-Dev` database. `scripts/clean-start.sh` likewise only wipes the
+`NegativeSpace-Dev` database. `scripts/clean-start.sh` likewise only wipes the
 development database unless you pass `--production`.
 
 Both suites keep their expensive cases behind a flag: `uv run pytest --slow`
 for the Python tier that decodes real RAW frames, stitches real scans, sweeps
 the full tone parameter box, and runs the packaged app;
-`SCANNY_BOY_SLOW_TESTS=1 ./scripts/test-mac.sh` for the Swift integration
+`NEGATIVE_SPACE_SLOW_TESTS=1 ./scripts/test-mac.sh` for the Swift integration
 scenarios. Run them when you touch those paths.
 
 

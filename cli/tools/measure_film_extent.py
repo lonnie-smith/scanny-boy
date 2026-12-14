@@ -52,8 +52,8 @@ import cv2
 import numpy as np
 import tifffile
 
-from scanny_boy import normalization as nz
-from scanny_boy.roll_manifest import load_roll_manifest
+from negative_space import normalization as nz
+from negative_space.roll_manifest import load_roll_manifest
 
 # The sweep's uniform insets, in grid cells (§1: 10-cell steps to 150).
 SWEEP_INSETS = list(range(0, 151, 10))
@@ -98,16 +98,13 @@ def rebuild_keep(
     gx1 = min(gx1, grid_cols)
     if gx1 <= gx0 or gy1 <= gy0:
         raise SystemExit(
-            f"analysis rect {analysis_rect} rounds away entirely at block "
-            f"{block_px}"
+            f"analysis rect {analysis_rect} rounds away entirely at block {block_px}"
         )
     keep[gy0:gy1, gx0:gx1] = True
     return keep
 
 
-def carrier_mask(
-    lum: np.ndarray, keep: np.ndarray, valley: float
-) -> np.ndarray:
+def carrier_mask(lum: np.ndarray, keep: np.ndarray, valley: float) -> np.ndarray:
     """The hysteresis mask the pass acts on, rebuilt from the pass's own
     building blocks so the overlay shows what the detector found rather
     than only the rect it applied."""
@@ -144,9 +141,7 @@ def histogram_png(
         # The contaminant's own mode, located the way `_find_valley` does:
         # the tallest bin denser than the first collapse below the film mode.
         drop = nz.FILM_EXTENT_VALLEY_DROP * counts[mode]
-        first = next(
-            (i for i in range(mode - 1, 0, -1) if counts[i] <= drop), None
-        )
+        first = next((i for i in range(mode - 1, 0, -1) if counts[i] <= drop), None)
         if first is not None:
             lobe = int(np.argmax(counts[:first]))
 
@@ -170,24 +165,35 @@ def histogram_png(
             colour = (200, 120, 0)  # the contaminant's lobe, amber
         canvas[height - margin_b - h : height - margin_b, x0:x1] = colour
     if valley is not None:
-        x = int(
-            margin_l
-            + (valley - edges[0]) / nz.FILM_EXTENT_HISTOGRAM_BIN * bar_w
-        )
+        x = int(margin_l + (valley - edges[0]) / nz.FILM_EXTENT_HISTOGRAM_BIN * bar_w)
         cv2.line(canvas, (x, margin_t - 20), (x, height - margin_b), (0, 0, 220), 2)
         cv2.putText(
-            canvas, "valley", (x - 30, margin_t - 28),
-            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 220), 2,
+            canvas,
+            "valley",
+            (x - 30, margin_t - 28),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.7,
+            (0, 0, 220),
+            2,
         )
     cv2.putText(
-        canvas, label, (margin_l, margin_t - 40),
-        cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 2,
+        canvas,
+        label,
+        (margin_l, margin_t - 40),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.9,
+        (0, 0, 0),
+        2,
     )
     cv2.putText(
-        canvas, f"log10 luma  (mode {edges[mode]:.2f}, bin "
+        canvas,
+        f"log10 luma  (mode {edges[mode]:.2f}, bin "
         f"{nz.FILM_EXTENT_HISTOGRAM_BIN}, log counts)",
         (margin_l, height - 20),
-        cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 1,
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.6,
+        (0, 0, 0),
+        1,
     )
     cv2.imwrite(str(path), canvas)
 
@@ -240,14 +246,10 @@ def main() -> None:
             raise SystemExit(f"{negative_id} has no published normalization record")
         record = negative.normalization
         codes = tifffile.imread(roll_dir / negative.output["name"])
-        grid_log = rebuild_grid_log(
-            codes, record["floors"], record["ceils"]
-        )
+        grid_log = rebuild_grid_log(codes, record["floors"], record["ceils"])
         grid = nz.block_median_grid(grid_log)
         lum = nz.luma_of_log(grid)
-        keep = rebuild_keep(
-            grid.shape[:2], record["analysis_rect"], block_px
-        )
+        keep = rebuild_keep(grid.shape[:2], record["analysis_rect"], block_px)
         label = f"{negative_id}  valley=?"
 
         before = nz.analyze_bounds(grid, keep)
@@ -286,15 +288,31 @@ def main() -> None:
             mask = carrier_mask(lum, keep, float(extent.valley))
             after = nz.analyze_bounds(grid, new_keep)
             row["floor_after"] = min(after.floors)
-            row["span_after"] = max(
-                b - f for f, b in zip(after.floors, after.ceils)
-            )
+            row["span_after"] = max(b - f for f, b in zip(after.floors, after.ceils))
             label = f"{negative_id}  valley={extent.valley:.3f}"
-            histogram_png(lum[keep], float(extent.valley), out_dir / f"{negative_id}-histogram.png", label)
-            mask_overlay_png(lum, keep, mask, out_dir / f"{negative_id}-mask.png", label)
+            histogram_png(
+                lum[keep],
+                float(extent.valley),
+                out_dir / f"{negative_id}-histogram.png",
+                label,
+            )
+            mask_overlay_png(
+                lum, keep, mask, out_dir / f"{negative_id}-mask.png", label
+            )
         else:
-            histogram_png(lum[keep], None, out_dir / f"{negative_id}-histogram.png", f"{negative_id}  no valley")
-            mask_overlay_png(lum, keep, np.zeros_like(keep), out_dir / f"{negative_id}-mask.png", f"{negative_id}  no-op")
+            histogram_png(
+                lum[keep],
+                None,
+                out_dir / f"{negative_id}-histogram.png",
+                f"{negative_id}  no valley",
+            )
+            mask_overlay_png(
+                lum,
+                keep,
+                np.zeros_like(keep),
+                out_dir / f"{negative_id}-mask.png",
+                f"{negative_id}  no-op",
+            )
 
         # The inset sweep (§1 step 4): the floor against a uniform inset.
         for inset in SWEEP_INSETS:

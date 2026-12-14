@@ -8,4 +8,4 @@ cd "$ROOT_DIR/cli"
 uv sync
 
 echo "Python environment ready at cli/.venv (managed by uv)."
-echo "Open mac/ScannyBoy.xcodeproj in Xcode for the macOS app."
+echo "Open mac/NegativeSpace.xcodeproj in Xcode for the macOS app."

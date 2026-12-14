@@ -104,7 +104,7 @@ units, which is what makes the chroma signal physically comparable across
 channels. The correction itself is applied in `val`, where an additive
 offset *is* an additive log-density offset.
 
-New module: `cli/src/scanny_boy/scratches.py`. It is a leaf importing only
+New module: `cli/src/negative_space/scratches.py`. It is a leaf importing only
 `numpy`, `scipy.ndimage`, `cv2` if needed, and `normalization`.
 
 ### 3.1 Detect

@@ -13,7 +13,7 @@ commits. Concurrent writers then serialize inside SQLite instead of
 overwriting each other.
 
 Scope is the Python CLI only. The app never opens the database: it only
-sets `SCANNY_BOY_LIBRARY_DB` (`AppEnvironment.swift`). Nothing changes on
+sets `NEGATIVE_SPACE_LIBRARY_DB` (`AppEnvironment.swift`). Nothing changes on
 the wire, so there is no protocol bump.
 
 ---
@@ -23,7 +23,7 @@ the wire, so there is no protocol bump.
 ### 1.1 Storage
 
 The roll lives in the SQLite library database
-(`~/Library/Application Support/ScannyBoy/library.db`, `library/db.py`). It
+(`~/Library/Application Support/NegativeSpace/library.db`, `library/db.py`). It
 runs WAL, `foreign_keys=ON` and `busy_timeout=30000`. The tables are in
 `library/models.py`: `rolls`, `runs`, `sources` and `negatives` keyed by
 roll, and `edits` keyed by negative with `ON DELETE CASCADE`.
@@ -219,7 +219,7 @@ so in its docstring: a snapshot save that must never run against a roll
 another writer may be using.
 
 Add a fast test, `transactional_writes_test.py`, that walks every
-non-test, non-`_support` module under `cli/src/scanny_boy` with `ast`. It
+non-test, non-`_support` module under `cli/src/negative_space` with `ast`. It
 fails if any module calls `write_roll_manifest` or `repo.save_roll`,
 outside `roll_manifest.py` and `library/repo.py` where they are defined.
 This keeps the old pattern from coming back.

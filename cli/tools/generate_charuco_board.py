@@ -80,7 +80,9 @@ CELL_MM = SQUARE_MM / 8.0
 MM_PER_IN = 25.4
 PT_PER_IN = 72.0
 
-OUT = Path(__file__).resolve().parents[2] / "calibration" / "lens_calibration_targets.pdf"
+OUT = (
+    Path(__file__).resolve().parents[2] / "calibration" / "lens_calibration_targets.pdf"
+)
 
 
 def board_cells() -> np.ndarray:
@@ -124,10 +126,12 @@ def cells_to_points(rects, cell_pt, x0_pt, y0_pt) -> list[tuple[float, ...]]:
     and the cell grid's is top left, so rows are flipped here."""
     height_cells = max(y for _, y, _, _ in rects) + 1
     return [
-        (x0_pt + x * cell_pt,
-         y0_pt + (height_cells - y - h) * cell_pt,
-         w * cell_pt,
-         h * cell_pt)
+        (
+            x0_pt + x * cell_pt,
+            y0_pt + (height_cells - y - h) * cell_pt,
+            w * cell_pt,
+            h * cell_pt,
+        )
         for x, y, w, h in rects
     ]
 
@@ -176,9 +180,9 @@ def write_pdf(path: Path, stream: bytes, page_pt: tuple[float, float]) -> None:
             f"[0 0 {page_pt[0]:.4f} {page_pt[1]:.4f}] "
             f"/Contents 4 0 R /Resources << >> >>"
         ).encode("ascii"),
-        (
-            f"<< /Length {len(compressed)} /Filter /FlateDecode >>\nstream\n"
-        ).encode("ascii")
+        (f"<< /Length {len(compressed)} /Filter /FlateDecode >>\nstream\n").encode(
+            "ascii"
+        )
         + compressed
         + b"\nendstream",
     ]
@@ -210,8 +214,10 @@ def main() -> None:
     if board_pt[0] > card_pt[0] or board_pt[1] > card_pt[1]:
         raise SystemExit("board does not fit the card")
     margin = CROP_GAP_MM + CROP_LEN_MM
-    if (card_pt[0] + 2 * margin / MM_PER_IN * PT_PER_IN > page_pt[0]
-            or card_pt[1] + 2 * margin / MM_PER_IN * PT_PER_IN > page_pt[1]):
+    if (
+        card_pt[0] + 2 * margin / MM_PER_IN * PT_PER_IN > page_pt[0]
+        or card_pt[1] + 2 * margin / MM_PER_IN * PT_PER_IN > page_pt[1]
+    ):
         raise SystemExit("card plus crop marks does not fit the page")
 
     # board and card share the page's centre, so trimming to the marks
@@ -225,20 +231,32 @@ def main() -> None:
     markers = -(-SQUARES_X * SQUARES_Y // 2)
     print(f"wrote {OUT}")
     print(f"  page          {PAGE_IN[0]}in x {PAGE_IN[1]}in (US Letter)")
-    print(f"  board         {SQUARES_X}x{SQUARES_Y} squares of {SQUARE_MM}mm "
-          f"= {SQUARES_Y * SQUARE_MM:.0f} x {SQUARES_X * SQUARE_MM:.0f} mm")
-    print(f"  board         {SQUARES_Y*SQUARE_MM/MM_PER_IN:.2f}in x "
-          f"{SQUARES_X*SQUARE_MM/MM_PER_IN:.2f}in")
-    print(f"  card at marks {CARD_IN[0]:.4f}in x {CARD_IN[1]:.4f}in "
-          f"= {CARD_IN[0]*MM_PER_IN:.2f} x {CARD_IN[1]*MM_PER_IN:.2f} mm")
-    print(f"  board margin  {(CARD_IN[0]*MM_PER_IN - SQUARES_Y*SQUARE_MM)/2:.2f} mm short "
-          f"edge, {(CARD_IN[1]*MM_PER_IN - SQUARES_X*SQUARE_MM)/2:.2f} mm long edge")
+    print(
+        f"  board         {SQUARES_X}x{SQUARES_Y} squares of {SQUARE_MM}mm "
+        f"= {SQUARES_Y * SQUARE_MM:.0f} x {SQUARES_X * SQUARE_MM:.0f} mm"
+    )
+    print(
+        f"  board         {SQUARES_Y * SQUARE_MM / MM_PER_IN:.2f}in x "
+        f"{SQUARES_X * SQUARE_MM / MM_PER_IN:.2f}in"
+    )
+    print(
+        f"  card at marks {CARD_IN[0]:.4f}in x {CARD_IN[1]:.4f}in "
+        f"= {CARD_IN[0] * MM_PER_IN:.2f} x {CARD_IN[1] * MM_PER_IN:.2f} mm"
+    )
+    print(
+        f"  board margin  {(CARD_IN[0] * MM_PER_IN - SQUARES_Y * SQUARE_MM) / 2:.2f} mm short "
+        f"edge, {(CARD_IN[1] * MM_PER_IN - SQUARES_X * SQUARE_MM) / 2:.2f} mm long edge"
+    )
     print(f"  markers       {markers} of {DICTIONARY}'s 1000")
-    print(f"  corners       {(SQUARES_X-1)*(SQUARES_Y-1)} interior")
-    print(f"  marker module {MARKER_MM/6*1000:.0f} um "
-          f"({MARKER_MM/6/MM_PER_IN*600:.1f} dots at 600dpi)")
-    print(f"  rectangles    {len(page_rects)} ({len(page_rects)-len(rects)} crop marks), "
-          f"{OUT.stat().st_size/1024:.0f} kB")
+    print(f"  corners       {(SQUARES_X - 1) * (SQUARES_Y - 1)} interior")
+    print(
+        f"  marker module {MARKER_MM / 6 * 1000:.0f} um "
+        f"({MARKER_MM / 6 / MM_PER_IN * 600:.1f} dots at 600dpi)"
+    )
+    print(
+        f"  rectangles    {len(page_rects)} ({len(page_rects) - len(rects)} crop marks), "
+        f"{OUT.stat().st_size / 1024:.0f} kB"
+    )
 
 
 if __name__ == "__main__":

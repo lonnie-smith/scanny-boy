@@ -29,8 +29,8 @@ import cv2
 import numpy as np
 import tifffile
 
-from scanny_boy import previews, scratches
-from scanny_boy.roll_manifest import load_roll_manifest
+from negative_space import previews, scratches
+from negative_space.roll_manifest import load_roll_manifest
 
 CROP_ROWS = 3
 CROP_HALF_WIDTH = 80
@@ -44,9 +44,7 @@ def _display_rgb(tile: np.ndarray) -> np.ndarray:
     return cv2.cvtColor(display, cv2.COLOR_RGB2BGR)
 
 
-def _scratch_crop(
-    image: np.ndarray, centre_x: float, row: int
-) -> np.ndarray:
+def _scratch_crop(image: np.ndarray, centre_x: float, row: int) -> np.ndarray:
     height, width = image.shape[:2]
     cx = round(centre_x)
     x0 = max(0, cx - CROP_HALF_WIDTH)
@@ -57,7 +55,11 @@ def _scratch_crop(
 
 
 def _contact_row(before: np.ndarray, after: np.ndarray) -> np.ndarray:
-    diff = np.clip((after.astype(np.float32) - before.astype(np.float32)) * DIFF_SCALE + 128, 0, 255)
+    diff = np.clip(
+        (after.astype(np.float32) - before.astype(np.float32)) * DIFF_SCALE + 128,
+        0,
+        255,
+    )
     diff = diff.astype(np.uint8)
     if diff.ndim == 2:
         diff = np.stack([diff] * 3, axis=-1)
@@ -88,9 +90,7 @@ def main() -> None:
         film_extent = norm.get("film_extent")
         analysis_rect = norm.get("analysis_rect")
 
-        inspected = scratches.inspect_paths(
-            image, spans, film_extent, analysis_rect
-        )
+        inspected = scratches.inspect_paths(image, spans, film_extent, analysis_rect)
         for row in inspected:
             path_rows.append({"negative_id": negative_id, **row})
 

@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# Freezes the Python CLI into `ScannyBoyCLI.app` and stages it for the macOS
+# Freezes the Python CLI into `NegativeSpaceCLI.app` and stages it for the macOS
 # app, so the shipped app has no Python dependency.
 #
 # PyInstaller also writes a plain
-# `cli/dist/scanny-boy/` directory; that one is ignored on purpose — only the
+# `cli/dist/negative-space/` directory; that one is ignored on purpose — only the
 # `.app` is shipped, because a bundle is what Xcode can copy into
 # `Contents/Helpers` with Code Sign On Copy.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLI_DIR="$ROOT_DIR/cli"
-APP_NAME="ScannyBoyCLI.app"
+APP_NAME="NegativeSpaceCLI.app"
 BUILT_APP="$CLI_DIR/dist/$APP_NAME"
-DEST_DIR="$ROOT_DIR/mac/ScannyBoy/Helpers"
+DEST_DIR="$ROOT_DIR/mac/NegativeSpace/Helpers"
 DEST_APP="$DEST_DIR/$APP_NAME"
 
 cd "$CLI_DIR"
-uv run pyinstaller packaging/scanny_boy.spec \
+uv run pyinstaller packaging/negative_space.spec \
   --distpath dist \
   --workpath build/pyinstaller-work \
   --noconfirm
@@ -33,7 +33,7 @@ codesign --verify --strict --verbose=1 "$BUILT_APP"
 # (@rpath, @loader_path) or to a system location.
 echo
 echo "Library dependencies of the helper executable:"
-otool -L "$BUILT_APP/Contents/MacOS/scanny-boy"
+otool -L "$BUILT_APP/Contents/MacOS/negative-space"
 echo
 echo "Library dependencies of the bundled LibRaw:"
 otool -L "$(find "$BUILT_APP/Contents/Frameworks" -name 'libraw_r.*.dylib' | head -n 1)"

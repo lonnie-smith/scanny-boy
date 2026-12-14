@@ -1,7 +1,7 @@
 [project]
-name = "scanny-boy"
-version = "0.6.0"
-description = "Scanny Boy CLI"
+name = "negative-space"
+version = "0.7.0"
+description = "Negative Space CLI"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "rawpy>=0.27,<0.28",
@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-scanny-boy = "scanny_boy.cli:main"
+negative-space = "negative_space.cli:main"
 
 [dependency-groups]
 dev = [
@@ -33,13 +33,13 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/scanny_boy"]
+packages = ["src/negative_space"]
 
 [tool.pytest.ini_options]
 testpaths = ["src"]
 # `-n 8` matches this machine's performance cores, leaving the two efficiency
 # cores for everything else. The suite was already safe to parallelise — the
-# autouse `isolated_library_db` fixture in src/scanny_boy/conftest.py gives
+# autouse `isolated_library_db` fixture in src/negative_space/conftest.py gives
 # every test its own tmp_path database, and nothing else touches shared state.
 #
 # Left on xdist's default `--dist load`, which hands out individual tests. The

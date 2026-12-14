@@ -277,7 +277,7 @@ The artifact:
 - `inputs.json`, the fingerprint the commit checks: `COMPOSE_FORMAT_VERSION`,
   the work manifest's hash, the rig profile id and its content hash, the
   roll's film kind, the `film_base` `source_sha256` and density used as
-  `base_refs`, the flat-field `gain_map_sha256`, and the scanny-boy version.
+  `base_refs`, the flat-field `gain_map_sha256`, and the negative-space version.
 
 Written into a temporary directory and renamed into place, so a reader
 never sees a partial artifact. Before writing, compose runs
@@ -418,7 +418,7 @@ The user picks the concurrency instead of the app deriving it.
   time. Each one can use several GB of memory while it stitches."
 - **Default and stickiness.** The default is **2**. It is stored in
   `AppEnvironment.defaults` under
-  `com.lonniesmith.scanny-boy.parallelStitches` and restored at launch, the
+  `com.lonniesmith.negative-space.parallelStitches` and restored at launch, the
   same pattern as `CaptureSessionModel`'s interval (`lastIntervalKey`). A
   stored value outside 1–4, or a missing one, reads as 2.
 - **Owner.** `StitchQueueModel.parallelStitches`, a stored property whose
@@ -492,7 +492,7 @@ for PS-1 to PS-3, since they touch registration, stitching and TIFF writing
 - The next commit starts on `negative_published` before the previous
   process exits.
 - Restore mapping; discard while composing.
-- Slow (`SCANNY_BOY_SLOW_TESTS=1`): three real negatives through the
+- Slow (`NEGATIVE_SPACE_SLOW_TESTS=1`): three real negatives through the
   bundled helper.
 
 ---

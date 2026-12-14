@@ -1,6 +1,6 @@
-# Scanny Boy CLI
+# Negative Space CLI
 
-The Python command-line program, packaged as `scanny-boy`. It contains all
+The Python command-line program, packaged as `negative-space`. It contains all
 file discovery, validation, sorting, grouping, RAW conversion, registration,
 compositing, TIFF and manifest writing, and progress reporting; the macOS app
 has none of this logic and only runs this program and reads its JSON event
@@ -32,11 +32,11 @@ Requires Python `>=3.13,<3.14` (see `.python-version` and `pyproject.toml`).
 ## Run
 
 ```bash
-uv run scanny-boy probe --input /path/to/nef/folder
+uv run negative-space probe --input /path/to/nef/folder
 ```
 
 ```bash
-uv run scanny-boy --help
+uv run negative-space --help
 ```
 
 ## Test
@@ -53,9 +53,9 @@ clearly and say what they didn't test when the files are absent.
 ## Freeze for the macOS app
 
 The macOS app doesn't run this Python source directly — it runs a frozen,
-self-contained `ScannyBoyCLI.app` built with PyInstaller and staged into
-`mac/ScannyBoy/Helpers/`. See
-[`packaging/scanny_boy.spec`](packaging/scanny_boy.spec) and
+self-contained `NegativeSpaceCLI.app` built with PyInstaller and staged into
+`mac/NegativeSpace/Helpers/`. See
+[`packaging/negative_space.spec`](packaging/negative_space.spec) and
 [`../scripts/build-cli.sh`](../scripts/build-cli.sh), which builds and stages
 it in one step:
 

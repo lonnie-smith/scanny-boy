@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "ScannyBoyRollManifest",
-  "description": "scanny-boy-roll.json: one roll's durable record.",
+  "title": "NegativeSpaceRollManifest",
+  "description": "negative-space-roll.json: one roll's durable record.",
   "type": "object",
   "definitions": {
     "filmBase": {
@@ -903,7 +903,7 @@
   "required": [
     "manifest_format_version",
     "manifest_kind",
-    "scanny_boy_version",
+    "negative_space_version",
     "roll_id",
     "roll_name",
     "created_at",
@@ -920,7 +920,7 @@
   "properties": {
     "manifest_format_version": { "type": "integer", "const": 10 },
     "manifest_kind": { "type": "string", "const": "roll" },
-    "scanny_boy_version": { "type": "string" },
+    "negative_space_version": { "type": "string" },
     "roll_id": { "type": "string" },
     "roll_name": { "type": "string" },
     "created_at": { "type": "string" },

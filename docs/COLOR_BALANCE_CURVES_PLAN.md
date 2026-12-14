@@ -204,7 +204,7 @@ the floor. An op missing any of those keys parses as `None`.
 ### 4.2 CLI
 
 ```
-scanny-boy edit color --roll DIR --negative ID [ID ...]
+negative-space edit color --roll DIR --negative ID [ID ...]
     [--warmth V] [--tint V]
     [--red-25 V] [--red-50 V] [--red-75 V]
     [--green-25 V] [--green-50 V] [--green-75 V]

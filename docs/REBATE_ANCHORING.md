@@ -43,7 +43,7 @@ compatibility shim anywhere in this plan.
 
 ### 0.1 What is actually wrong today
 
-`normalization.analyze_bounds` (`cli/src/scanny_boy/normalization.py:331`)
+`normalization.analyze_bounds` (`cli/src/negative_space/normalization.py:331`)
 samples on two independent axes and recombines them:
 
 ```python
@@ -315,7 +315,7 @@ Deliberately not imposed: matching shutter, aperture, ISO or white balance
 
 ---
 
-## 2. The new module: `cli/src/scanny_boy/film_base.py`
+## 2. The new module: `cli/src/negative_space/film_base.py`
 
 A new module. Every constant of the feature lives here and nowhere else. It
 owns the decode of one reference frame, the detector, the gates, and the
@@ -555,7 +555,7 @@ def build_params() -> dict:
 
 Return every `FILM_BASE_*` constant above, keyed by its lower-cased name
 without the prefix, plus `"measure_version"`. `stitch_pipeline._stitch_params`
-(`cli/src/scanny_boy/stitch_pipeline.py:224`) gains one line:
+(`cli/src/negative_space/stitch_pipeline.py:224`) gains one line:
 
 ```python
         "film_base": film_base.build_params(),
@@ -596,7 +596,7 @@ user draws over that strip, in fractions of the frame's width and height.
 ### 3.1 The `film_base` manifest block
 
 A new top-level block on `RollManifest`
-(`cli/src/scanny_boy/roll_manifest.py:428`), sibling to `film` and
+(`cli/src/negative_space/roll_manifest.py:428`), sibling to `film` and
 `camera_color`:
 
 ```python
@@ -780,7 +780,7 @@ same user gate.
 
 ### 4.3 Threading it through
 
-`composite.composite()` (`cli/src/scanny_boy/composite.py:628`) already takes
+`composite.composite()` (`cli/src/negative_space/composite.py:628`) already takes
 `reference_bounds: list[Bounds] | None` for the clamp. Add a sibling:
 
 ```python
@@ -870,7 +870,7 @@ a threshold against. Record first, threshold later, per the house rule.
 
 ### 7.1 The new command
 
-Added to the `roll` subparser group (`cli/src/scanny_boy/cli.py:106`),
+Added to the `roll` subparser group (`cli/src/negative_space/cli.py:106`),
 following `roll rename` (`cli.py:123`) as the precedent for a subcommand that
 mutates roll state outside a run:
 
@@ -902,7 +902,7 @@ Emits one `base_frame_set` event on success:
 
 ### 7.2 New event codes
 
-Add to `Code` in `cli/src/scanny_boy/events.py:122` and document each in
+Add to `Code` in `cli/src/negative_space/events.py:122` and document each in
 `shared/contract/CONTRACT.md`'s code tables.
 
 Errors:
@@ -975,7 +975,7 @@ picker (so the reading order is: base frame → flat-field → grid → files):
 1. **`Roll.swift` / `RollManifest.swift`** — decode `film_base`; add
    `filmBase` to the roll model with `density`, `lockedAt`, `sourceName`,
    `populations`.
-2. **`CLICommand`** (`mac/ScannyBoy/CLIBridge/`) — a `.rollSetBaseFrame`
+2. **`CLICommand`** (`mac/NegativeSpace/CLIBridge/`) — a `.rollSetBaseFrame`
    case.
 3. **`ConfigurationModel.swift`** — `baseFrameURL`, the call to
    `roll set-base-frame`, the inline error, and `runEnabled`
@@ -1043,14 +1043,14 @@ Each chunk is one branch and one pull request, merged in order
 
 ### B-1 — the detector module
 
-**Files:** `cli/src/scanny_boy/film_base.py` (new),
-`cli/src/scanny_boy/events.py`.
+**Files:** `cli/src/negative_space/film_base.py` (new),
+`cli/src/negative_space/events.py`.
 
 **Do:** §2.1's constants; `Population`, `BaseMeasurement`, `FilmBaseError`;
 `measure`, `gate`, `load`, `build_params` (§2.2–§2.5). Add the ten codes from
 §7.2 to `events.Code` — codes may exist before anything raises them.
 
-**Tests:** new `cli/src/scanny_boy/film_base_test.py`, fast tier, on
+**Tests:** new `cli/src/negative_space/film_base_test.py`, fast tier, on
 synthetic arrays:
 
 - a uniform field with a known per-channel offset returns exactly that offset
@@ -1078,9 +1078,9 @@ synthetic arrays:
 
 ### B-2 — roll state and the command
 
-**Files:** `cli/src/scanny_boy/roll_manifest.py`,
-`cli/src/scanny_boy/library/models.py`, `cli/src/scanny_boy/library/repo.py`,
-`cli/src/scanny_boy/cli.py`, `shared/contract/CONTRACT.md`,
+**Files:** `cli/src/negative_space/roll_manifest.py`,
+`cli/src/negative_space/library/models.py`, `cli/src/negative_space/library/repo.py`,
+`cli/src/negative_space/cli.py`, `shared/contract/CONTRACT.md`,
 `shared/contract/schema.json`,
 `shared/contract/roll-manifest.schema.json`.
 
@@ -1099,8 +1099,8 @@ schema-conformance suite passes.
 
 ### B-3 — the run-time gate and the lock
 
-**Files:** `cli/src/scanny_boy/stitch_pipeline.py`,
-`cli/src/scanny_boy/probe.py`, `cli/src/scanny_boy/cli.py`.
+**Files:** `cli/src/negative_space/stitch_pipeline.py`,
+`cli/src/negative_space/probe.py`, `cli/src/negative_space/cli.py`.
 
 **Do:** §3.2's rules 4–7; §3.3's placement, including the two conflict
 warnings; §9's `ROLL_PREDATES_FILM_BASE` version check on both entry points;
@@ -1119,7 +1119,7 @@ still unchanged.
 
 ### B-4 — the drift evidence
 
-**Files:** `cli/src/scanny_boy/stitch_pipeline.py`,
+**Files:** `cli/src/negative_space/stitch_pipeline.py`,
 `shared/contract/roll-manifest.schema.json`.
 
 **Do:** §6's `base_check` sub-block.
@@ -1133,8 +1133,8 @@ the comparison. **Stop here and run §11.**
 
 ### B-5 — consume the anchor (gated on §11)
 
-**Files:** `cli/src/scanny_boy/normalization.py`,
-`cli/src/scanny_boy/composite.py`, `cli/src/scanny_boy/stitch_pipeline.py`,
+**Files:** `cli/src/negative_space/normalization.py`,
+`cli/src/negative_space/composite.py`, `cli/src/negative_space/stitch_pipeline.py`,
 `docs/DECISIONS.md`, plus any thresholds §11 re-pinned.
 
 **Do:** §4.1's `base_refs` argument and branch; §4.3's threading and comment.

@@ -1,14 +1,14 @@
-# XcodeGen definition for the macOS app. `mac/ScannyBoy.xcodeproj` is
+# XcodeGen definition for the macOS app. `mac/NegativeSpace.xcodeproj` is
 # generated from this file and is never committed
 # (see docs/ARCHITECTURE.md §2).
 #
 # `./scripts/build-cli.sh` is a prerequisite of `xcodegen generate`, not an
 # optional convenience: the copy-files phase below references
-# `ScannyBoy/Helpers/ScannyBoyCLI.app`, which is build output, is ignored by
+# `NegativeSpace/Helpers/NegativeSpaceCLI.app`, which is build output, is ignored by
 # Git, and is absent from a clean checkout. Generation fails outright without
 # it, and the pre-build check in the app target catches a helper deleted after
 # generation.
-name: ScannyBoy
+name: NegativeSpace
 
 options:
   bundleIdPrefix: com.lonniesmith
@@ -36,18 +36,18 @@ settings:
     GCC_TREAT_WARNINGS_AS_ERRORS: YES
 
 targets:
-  ScannyBoy:
+  NegativeSpace:
     type: application
     platform: macOS
     sources:
-      - path: ScannyBoy
+      - path: NegativeSpace
         excludes:
           - "Helpers/**"
       # The frozen Python program, copied into `Contents/Helpers` — a
       # permitted nested-code location, never `Contents/Resources` — and
       # signed on copy so the helper is signed before the outer app
       # (section 5.2).
-      - path: ScannyBoy/Helpers/ScannyBoyCLI.app
+      - path: NegativeSpace/Helpers/NegativeSpaceCLI.app
         type: file
         buildPhase:
           copyFiles:
@@ -63,19 +63,19 @@ targets:
       - sdk: ImageIO.framework
       - sdk: ImageCaptureCore.framework
     info:
-      path: ScannyBoy/Info.plist
+      path: NegativeSpace/Info.plist
       properties:
-        CFBundleName: Scanny Boy
-        CFBundleDisplayName: Scanny Boy
-        CFBundleShortVersionString: "0.6.0"
-        CFBundleVersion: "0.6.0"
+        CFBundleName: Negative Space
+        CFBundleDisplayName: Negative Space
+        CFBundleShortVersionString: "0.7.0"
+        CFBundleVersion: "0.7.0"
         LSMinimumSystemVersion: "14.0"
         LSApplicationCategoryType: public.app-category.photography
         NSHumanReadableCopyright: Copyright (c) 2026 Lonnie Smith. All rights reserved.
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.lonniesmith.scanny-boy
-        PRODUCT_NAME: ScannyBoy
+        PRODUCT_BUNDLE_IDENTIFIER: com.lonniesmith.negative-space
+        PRODUCT_NAME: NegativeSpace
         COMBINE_HIDPI_IMAGES: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     preBuildScripts:
@@ -84,38 +84,38 @@ targets:
         script: |
           "$SRCROOT/Scripts/check-staged-helper.sh"
 
-  ScannyBoyTests:
+  NegativeSpaceTests:
     type: bundle.unit-test
     platform: macOS
     sources:
-      - ScannyBoyTests
+      - NegativeSpaceTests
     dependencies:
-      - target: ScannyBoy
+      - target: NegativeSpace
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.lonniesmith.scanny-boy.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.lonniesmith.negative-space.tests
         GENERATE_INFOPLIST_FILE: YES
 
-  ScannyBoyUITests:
+  NegativeSpaceUITests:
     type: bundle.ui-testing
     platform: macOS
     sources:
-      - ScannyBoyUITests
+      - NegativeSpaceUITests
     dependencies:
-      - target: ScannyBoy
+      - target: NegativeSpace
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.lonniesmith.scanny-boy.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.lonniesmith.negative-space.uitests
         GENERATE_INFOPLIST_FILE: YES
 
 schemes:
-  ScannyBoy:
+  NegativeSpace:
     build:
       targets:
-        ScannyBoy: all
-        ScannyBoyTests: [test]
+        NegativeSpace: all
+        NegativeSpaceTests: [test]
         # Chunk 8 built this target but left it out of the test targets below,
-        # because `ScannyBoyUITests-Runner` would not start on the development
+        # because `NegativeSpaceUITests-Runner` would not start on the development
         # machine ("Test runner never began executing tests after launching")
         # and a required check that fails at random is worse than no check.
         # Chunk 10 briefly put it back, having seen it pass three times in a
@@ -130,13 +130,13 @@ schemes:
         # assertions — that reasoning holds; what changed is that even the
         # smoke test can no longer see the shell it is meant to smoke-test.
         # Excluded again pending a fix to that rendering gap.
-        # ScannyBoyUITests: [test]
+        # NegativeSpaceUITests: [test]
     test:
       config: Debug
       gatherCoverageData: false
       targets:
-        - ScannyBoyTests
-        # See the `build.targets` comment above: ScannyBoyUITests is
+        - NegativeSpaceTests
+        # See the `build.targets` comment above: NegativeSpaceUITests is
         # excluded from the test action again.
     run:
       config: Debug
